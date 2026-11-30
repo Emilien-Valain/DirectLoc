@@ -11,7 +11,7 @@ import { cents } from "@/lib/refund-amounts";
  * Remboursements d'un paiement en ligne (PRD « Remboursements et litiges », issue 02).
  * Créés depuis l'admin par `refundDossierPayment` (`lib/dossier-admin.ts`) ; la synchro par
  * webhook (`charge.refunded`, `refund.updated`, issue 03) retrouve une ligne par son id Stripe
- * (`findRefundByStripeId`) ou, pour un remboursement fait dans le tableau de bord Stripe, rattache
+ * ou, pour un remboursement fait dans le tableau de bord Stripe, rattache
  * le payment_intent au paiement (`payments.stripe_payment_id`) puis au Dossier.
  */
 
@@ -48,12 +48,6 @@ export async function getDossierRefunds(tenantId: string, dossierId: string) {
 /** Total remboursé ou en cours (les échecs ne comptent pas : rien n'est parti), en euros. */
 export function refundedTotal(rows: { amount: string; status: RefundStatus }[]): number {
   return rows.filter((r) => r.status !== "failed").reduce((n, r) => n + cents(r.amount), 0) / 100;
-}
-
-/** Pour l'issue 03 (webhook) : la ligne d'un Refund Stripe, avec son tenant et son Dossier. */
-export async function findRefundByStripeId(stripeRefundId: string) {
-  const [row] = await db.select().from(refunds).where(eq(refunds.stripeRefundId, stripeRefundId)).limit(1);
-  return row;
 }
 
 /**

@@ -1,3 +1,4 @@
+import { nightsBetween } from "@/lib/date-windows";
 /**
  * Litiges, partie pure (issue 04) : statuts et motifs Stripe en français, champs de preuves
  * texte proposés à l'hôte, et leur préremplissage à partir du Dossier. Aucun accès base ni Stripe.
@@ -126,7 +127,7 @@ export type EvidenceSource = {
 
 /** Preuves préremplies à partir du Dossier ; l'hôte les relit et les complète avant l'envoi. */
 export function defaultEvidence(s: EvidenceSource): Evidence {
-  const nights = Math.round((new Date(s.checkOut).getTime() - new Date(s.checkIn).getTime()) / 86_400_000);
+  const nights = nightsBetween(s.checkIn, s.checkOut);
   const rooms = s.rooms
     .map((r) => `- ${r.name} : ${eur(r.total)}${r.cancelled ? " (chambre annulée)" : ""}`)
     .join("\n");

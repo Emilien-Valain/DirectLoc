@@ -10,7 +10,7 @@ import { getRoomsPublic } from "@/lib/queries/public";
 import { getExtrasByTenant } from "@/lib/queries/extras";
 import { getFeesByTenant } from "@/lib/queries/fees";
 import { isDemoTenant } from "@/lib/demo";
-import { parisToday } from "@/lib/date-windows";
+import { nightsBetween, parisToday } from "@/lib/date-windows";
 import { isStayTooLong, MAX_PARTY } from "@/lib/validation";
 import { loadRoomCandidates } from "@/lib/room-combination-candidates";
 import { distributeGuests, ruleReasons, suggestCombination } from "@/lib/room-combination";
@@ -105,7 +105,7 @@ export default async function ReserverChambresPage({ searchParams }: { searchPar
     initial = suggestion.rooms;
   }
 
-  const nights = Math.round((to.getTime() - from.getTime()) / 86_400_000);
+  const nights = nightsBetween(from, to);
 
   return (
     <Shell>

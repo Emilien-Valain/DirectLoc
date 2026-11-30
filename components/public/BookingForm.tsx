@@ -7,7 +7,7 @@ import { createBookingPublic, type PublicBookingState } from "@/lib/actions/book
 import RoomPhoto from "@/components/public/RoomPhoto";
 import ExtraOptions from "@/components/public/ExtraOptions";
 import GuestFields from "@/components/public/GuestFields";
-import { parisToday } from "@/lib/date-windows";
+import { nightsBetween, parisToday } from "@/lib/date-windows";
 import DateField from "@/components/public/DateField";
 import { formatEuros } from "@/lib/utils";
 import {
@@ -234,7 +234,7 @@ export default function BookingForm({
 
   // Même calcul que le serveur (lib/extras) ; nuits estimées tant que le tarif n'est pas arrivé.
   const stayNights = nights > 0 ? nights : datesValid
-    ? Math.round((new Date(checkOut + "T00:00:00Z").getTime() - new Date(checkIn + "T00:00:00Z").getTime()) / 86_400_000)
+    ? nightsBetween(checkIn + "T00:00:00Z", checkOut + "T00:00:00Z")
     : 1;
   const stay = { nights: stayNights, guests: guestCount, beds: maxBeds };
   const maxOf = (x: CatalogExtra) => chosenMax(x, stay);

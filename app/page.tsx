@@ -2,7 +2,7 @@ import PublicLayout, { hasLocation } from "@/components/public/PublicLayout";
 import { HomeHero, HomeStory, HomeStats, HomeGallery, HomeLocation } from "@/components/public/Site";
 import { requireTenant } from "@/lib/tenant-context";
 import { getRoomsPublic } from "@/lib/queries/public";
-import { getMinPricePerNight } from "@/lib/pricing";
+import { getMinPricesPerNight } from "@/lib/pricing";
 import type { TenantConfig } from "@/lib/tenant-context";
 import { lodgingJsonLd, metaDescription, tenantBaseUrl, tenantMetadata } from "@/lib/seo";
 import JsonLd from "@/components/public/JsonLd";
@@ -27,12 +27,9 @@ export default async function HomePage() {
   const config = (tenant.config ?? {}) as TenantConfig;
 
   const allRooms = await getRoomsPublic(tenant.id);
-  const featuredRooms = await Promise.all(
-    allRooms.slice(0, 4).map(async (room) => ({
-      ...room,
-      minPrice: await getMinPricePerNight(room.id, tenant.id),
-    })),
-  );
+  const featured = allRooms.slice(0, 4);
+  const minPrices = await getMinPricesPerNight(featured, tenant.id);
+  const featuredRooms = featured.map((room) => ({ ...room, minPrice: minPrices.get(room.id)! }));
 
   return (
     <PublicLayout>

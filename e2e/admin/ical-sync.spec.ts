@@ -165,3 +165,77 @@ test("iCal : sourceId malformé ou inconnu → ni erreur, ni suppression, ni mod
   const after = (await db.select().from(icalSources).where(eq(icalSources.id, sourceId)))[0];
   expect(after.active).toBe(before.active);
 });
+
+// Audit 2026-11b/08 : upsert par lots de 500, dédoublonné par uid.
+test.describe("iCal : upsert par lots", () => {
+  test.describe.configure({ mode: "serial" });
+  const blocks = () => db.select().from(icalBlocks).where(eq(icalBlocks.sourceId, sourceId));
+  const ev = (uid: string, start: string, end: string, summary = "Résa") =>
+    `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART;VALUE=DATE:${start}\r\nDTEND;VALUE=DATE:${end}\r\nSUMMARY:${summary}\r\nEND:VEVENT\r\n`;
+  const cal = (events: string[]) => "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + events.join("") + "END:VCALENDAR\r\n";
+  const sync = async (page: import("@playwright/test").Page) => {
+    const res = await page.request.post("/api/admin/ical-sync");
+    expect(res.ok()).toBeTruthy();
+    return res.json();
+  };
+
+  test.beforeEach(() => {
+    custom = null;
+  });
+  test.afterEach(async ({ page }) => {
+    custom = null;
+    body = ICS;
+    await sync(page); // remet la source dans son état d'origine (un seul bloc)
+    await db.delete(icalBlocks).where(eq(icalBlocks.sourceId, sourceId));
+  });
+
+  test("même UID deux fois dans un flux : un seul bloc, la dernière occurrence gagne", async ({ page }) => {
+    body = cal([ev("dup-1", "20330101", "20330103", "Premier"), ev("dup-1", "20330105", "20330108", "Dernier")]);
+    const before = (await sync(page)).errors;
+    const rows = await blocks();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].uid).toBe("dup-1");
+    expect(rows[0].summary).toBe("Dernier");
+    // Dates sans heure lues en heure locale du serveur : tolérance d'un jour, loin du « Premier » (1er janvier).
+    expect(rows[0].start.getTime()).toBeGreaterThan(Date.UTC(2033, 0, 4));
+    expect(rows[0].start.getTime()).toBeLessThan(Date.UTC(2033, 0, 6));
+    expect((await sync(page)).errors).toBe(before);
+  });
+
+  test("événement modifié puis resynchronisé : mis à jour, pas dupliqué", async ({ page }) => {
+    body = cal([ev("mod-1", "20330201", "20330203", "Avant")]);
+    await sync(page);
+    const first = await blocks();
+    expect(first).toHaveLength(1);
+
+    body = cal([ev("mod-1", "20330210", "20330214", "Après")]);
+    await sync(page);
+    const rows = await blocks();
+    expect(rows).toHaveLength(1);
+    expect(rows[0].id).toBe(first[0].id);
+    expect(rows[0].summary).toBe("Après");
+    expect(rows[0].start.getTime()).toBeGreaterThan(Date.UTC(2033, 1, 9));
+    expect(rows[0].start.getTime()).toBeLessThan(Date.UTC(2033, 1, 11));
+    expect(rows[0].end.getTime()).toBeGreaterThan(Date.UTC(2033, 1, 13));
+    expect(rows[0].end.getTime()).toBeLessThan(Date.UTC(2033, 1, 15));
+  });
+
+  test("événement retiré du flux : son bloc est supprimé, les autres restent", async ({ page }) => {
+    body = cal([ev("keep-1", "20330301", "20330302"), ev("gone-1", "20330305", "20330307")]);
+    await sync(page);
+    expect((await blocks()).map((b) => b.uid).sort()).toEqual(["gone-1", "keep-1"]);
+
+    body = cal([ev("keep-1", "20330301", "20330302")]);
+    await sync(page);
+    expect((await blocks()).map((b) => b.uid)).toEqual(["keep-1"]);
+  });
+
+  test("650 événements (> 500 par lot) : exactement 650 blocs, resynchro sans doublon", async ({ page }) => {
+    body = cal(Array.from({ length: 650 }, (_, i) => ev(`bulk-${i}`, "20340101", "20340102")));
+    expect(body.length).toBeLessThan(2 * 1024 * 1024);
+    await sync(page);
+    expect(await blocks()).toHaveLength(650);
+    await sync(page);
+    expect(await blocks()).toHaveLength(650);
+  });
+});

@@ -1,4 +1,4 @@
-import { and, eq, notInArray } from "drizzle-orm";
+import { and, eq, notInArray, sql } from "drizzle-orm";
 import { captureServer } from "@/lib/analytics";
 import { db } from "@/lib/db";
 import { icalSources, icalBlocks } from "@/db/schema";
@@ -37,8 +37,9 @@ async function assertPublicHost(url: string) {
 const MAX_REDIRECTS = 3;
 // Un flux Airbnb/Booking fait quelques Ko : au-delà, c'est un abus (l'admin démo est public) et on coupe.
 const MAX_ICS_BYTES = 2 * 1024 * 1024;
-// Une requête d'upsert par événement, et notInArray plafonne à 65 535 paramètres Postgres.
+// notInArray plafonne à 65 535 paramètres Postgres.
 const MAX_ICS_EVENTS = 5000;
+const ICAL_INSERT_BATCH = 500;
 
 /** Corps texte, au plus `max` octets : au-delà, la connexion est coupée et une erreur levée. */
 async function readCapped(res: Response, max: number, controller: AbortController): Promise<string> {
@@ -118,28 +119,38 @@ async function syncSource(source: {
     return "";
   }
 
+  // Un même uid deux fois dans un lot ferait échouer ON CONFLICT (« cannot affect row a second time ») :
+  // la dernière occurrence gagne, comme avec les upserts séquentiels d'avant.
+  const rows = new Map<string, typeof icalBlocks.$inferInsert>();
   for (const event of vevents) {
     const uid = event.uid;
     const start = event.start ? new Date(String(event.start)) : null;
     const end = event.end ? new Date(String(event.end)) : null;
-    const summary = paramStr(event.summary) || "Bloqué";
-
     if (!uid || !start || !end) continue;
+    rows.set(uid, {
+      tenantId: source.tenantId,
+      roomId: source.roomId,
+      sourceId: source.id,
+      uid,
+      summary: paramStr(event.summary) || "Bloqué",
+      start,
+      end,
+    });
+  }
 
+  // Upsert par lots : 500 lignes × 7 colonnes reste très loin des 65 535 paramètres Postgres.
+  const batch = [...rows.values()];
+  for (let i = 0; i < batch.length; i += ICAL_INSERT_BATCH) {
     await db
       .insert(icalBlocks)
-      .values({
-        tenantId: source.tenantId,
-        roomId: source.roomId,
-        sourceId: source.id,
-        uid,
-        summary,
-        start,
-        end,
-      })
+      .values(batch.slice(i, i + ICAL_INSERT_BATCH))
       .onConflictDoUpdate({
         target: [icalBlocks.sourceId, icalBlocks.uid],
-        set: { summary, start, end },
+        set: {
+          summary: sql`excluded.summary`,
+          start: sql`excluded.start`,
+          end: sql`excluded.end`,
+        },
       });
   }
 

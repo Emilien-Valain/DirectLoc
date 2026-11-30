@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import type { Tenant, TenantConfig } from "@/lib/tenant-context";
-import { isDemoTenant } from "@/lib/demo";
+import { isDemoSlug } from "@/lib/demo";
 import { sortedPhotos } from "@/components/public/photos";
 
 /** Texte libre → description meta (~160 caractères, coupée sur un mot). */
@@ -47,7 +47,7 @@ export async function tenantMetadata(
     ...(icons ? { icons } : {}),
     ...(verification ? { verification: { google: verification } } : {}),
     // Hôtel démo : contenu fictif remis à zéro chaque nuit, à ne pas indexer.
-    ...((await isDemoTenant(tenant.id)) ? { robots: { index: false, follow: false } } : {}),
+    ...(isDemoSlug(tenant.slug) ? { robots: { index: false, follow: false } } : {}),
     title,
     description,
     alternates: { canonical: path },

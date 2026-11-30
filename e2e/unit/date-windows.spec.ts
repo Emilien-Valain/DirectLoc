@@ -44,3 +44,21 @@ test.describe("Fenêtres de dates KPI — indépendantes du TZ", () => {
     expect(paris).toEqual(utc);
   });
 });
+
+test.describe("nightsBetween", () => {
+  test("1 nuit, ISO et Date", async () => {
+    const { nightsBetween } = await import("../../lib/date-windows");
+    expect(nightsBetween("2027-06-10", "2027-06-11")).toBe(1);
+    expect(nightsBetween(new Date("2027-06-10T00:00:00Z"), new Date("2027-06-13T00:00:00Z"))).toBe(3);
+    expect(nightsBetween("2027-06-10", "2027-06-10")).toBe(0);
+  });
+  test("31 déc → 1er jan", async () => {
+    const { nightsBetween } = await import("../../lib/date-windows");
+    expect(nightsBetween("2026-12-31", "2027-01-01")).toBe(1);
+  });
+  test("passage à l'heure d'été (mars) et d'hiver (octobre)", async () => {
+    const { nightsBetween } = await import("../../lib/date-windows");
+    expect(nightsBetween("2027-03-27", "2027-03-29")).toBe(2);
+    expect(nightsBetween("2027-10-30", "2027-11-01")).toBe(2);
+  });
+});

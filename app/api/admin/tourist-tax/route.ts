@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { and, asc, eq, gte, inArray, lt } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { bookingLines, bookings } from "@/db/schema";
+import { nightsBetween } from "@/lib/date-windows";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const parse = (v: string | null) => {
@@ -61,7 +62,7 @@ export async function GET(request: Request) {
     lines.push([
       frDate(r.checkIn),
       frDate(r.checkOut),
-      String(Math.round((new Date(r.checkOut).getTime() - new Date(r.checkIn).getTime()) / 86400000)),
+      String(nightsBetween(r.checkIn, r.checkOut)),
       String(Math.max(0, r.guestCount - r.childCount)),
       String(r.childCount),
       r.exempt ? "oui" : "non",

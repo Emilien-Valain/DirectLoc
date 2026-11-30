@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { and, eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
+import { isDemoTenant } from "@/lib/demo";
 import { rooms, tenants } from "@/db/schema";
 
 /**
@@ -34,10 +35,11 @@ export async function submitIndexNow(host: string, paths: string[]): Promise<boo
   }
 }
 
-/** À appeler depuis une server action : l'envoi part après la réponse. Hôtel sans domaine = rien. */
+/** À appeler depuis une server action : l'envoi part après la réponse. Hôtel sans domaine ou hôtel démo = rien. */
 export function notifyIndexNow(tenantId: string, paths: string[]) {
   if (!process.env.INDEXNOW_KEY) return;
   after(async () => {
+    if (await isDemoTenant(tenantId)) return;
     const tenant = await db.query.tenants.findFirst({
       where: eq(tenants.id, tenantId),
       columns: { domain: true },

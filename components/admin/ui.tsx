@@ -268,66 +268,6 @@ export function PageHeader({
   );
 }
 
-export function KPICard({
-  title,
-  value,
-  sub,
-  trend,
-  trendVal,
-  accent = false,
-}: {
-  title: string;
-  value: ReactNode;
-  sub?: ReactNode;
-  trend?: number;
-  trendVal?: string;
-  accent?: boolean;
-}) {
-  return (
-    <Card style={{ padding: "18px 20px", flex: 1, minWidth: 140 }}>
-      <div
-        className="text-[12px] font-semibold uppercase tracking-[0.06em] mb-2.5"
-        style={{ color: "var(--admin-text-muted)" }}
-      >
-        {title}
-      </div>
-      <div
-        className="text-[28px] font-extrabold leading-none"
-        style={{
-          color: accent ? "var(--admin-primary)" : "var(--admin-text)",
-          letterSpacing: "-1px",
-        }}
-      >
-        {value}
-      </div>
-      {sub && (
-        <div
-          className="text-[12px] mt-1.5"
-          style={{ color: "var(--admin-text-muted)" }}
-        >
-          {sub}
-        </div>
-      )}
-      {trend !== undefined && (
-        <div className="flex items-center gap-1 mt-2">
-          {trend >= 0 ? (
-            <Icon.TrendUp size={14} style={{ color: "#16A34A" }} />
-          ) : (
-            <Icon.TrendDown size={14} style={{ color: "var(--admin-danger)" }} />
-          )}
-          <span
-            className="text-[12px] font-semibold"
-            style={{ color: trend >= 0 ? "#15803D" : "var(--admin-danger)" }}
-          >
-            {trend >= 0 ? "+" : ""}
-            {trendVal} vs sem. préc.
-          </span>
-        </div>
-      )}
-    </Card>
-  );
-}
-
 /* ── Settings primitives (shared between Paramètres + Règles) ───────── */
 
 export function SettingsSection({

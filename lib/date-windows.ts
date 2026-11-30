@@ -60,3 +60,8 @@ export function endOfMonth(now: Date = new Date()): Date {
   d.setUTCHours(23, 59, 59, 999);
   return d;
 }
+
+/** Nombre de nuits entre deux dates (Date, ISO « AAAA-MM-JJ » ou timestamp), dates UTC minuit : arrondi, donc insensible au passage à l'heure d'été. */
+export function nightsBetween(a: Date | string | number, b: Date | string | number): number {
+  return Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86_400_000);
+}

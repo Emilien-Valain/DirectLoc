@@ -3,6 +3,8 @@ import http from "http";
 import fs from "fs";
 import path from "path";
 import { eq } from "drizzle-orm";
+import crypto from "crypto";
+import { hashPassword } from "better-auth/crypto";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { tenants } from "../../db/schema";
@@ -91,19 +93,30 @@ test("création puis suppression d'une chambre → URL envoyées à IndexNow", a
 
 test("hôtel sans domaine → aucun envoi", async ({ page }) => {
   await drizzle(pool).update(tenants).set({ domain: null }).where(eq(tenants.id, ctx.tenantId));
-  const name = `Chambre SansDomaine ${Date.now().toString(36)}`;
-  try {
-    received.length = 0;
+  const suffix = Date.now().toString(36);
+  const name = `Chambre SansDomaine ${suffix}`;
+  const control = `Chambre Temoin ${suffix}`;
+  const create = async (nom: string) => {
     await page.goto("/admin/chambres/new");
-    await page.fill('[name="nom"]', name);
+    await page.fill('[name="nom"]', nom);
     await page.fill('[name="prix"]', "90");
     await page.fill('[name="capacite"]', "1");
     await page.click('[type="submit"]');
     await expect(page).toHaveURL("/admin/chambres");
-    await page.waitForTimeout(1500); // l'envoi part après la réponse : on lui laisse le temps d'arriver
-    expect(received).toHaveLength(0);
+  };
+  try {
+    received.length = 0;
+    await create(name);
+
+    // Signal positif plutôt qu'un sleep : le domaine est rendu, une 2e chambre (témoin) DOIT être envoyée ;
+    // quand son envoi est arrivé, celui de la chambre sans domaine (créée avant) aurait dû l'être aussi.
+    await drizzle(pool).update(tenants).set({ domain: DOMAIN }).where(eq(tenants.id, ctx.tenantId));
+    await create(control);
+    await expect.poll(() => received.flatMap((s) => s.urlList).some((u) => u.includes("/chambres/chambre-temoin-"))).toBe(true);
+    expect(received.flatMap((s) => s.urlList).some((u) => u.includes("chambre-sansdomaine-"))).toBe(false);
   } finally {
     await deleteRoomsByName(ctx.tenantId, name);
+    await deleteRoomsByName(ctx.tenantId, control);
     await drizzle(pool).update(tenants).set({ domain: DOMAIN }).where(eq(tenants.id, ctx.tenantId));
   }
 });
@@ -123,4 +136,71 @@ test("envoi initial : toutes les pages de l'hôtel + accueil vitrine", async ({ 
   const site = received.find((s) => s.host === DOMAIN);
   expect(site?.urlList).toEqual(expect.arrayContaining([`https://${DOMAIN}/`, `https://${DOMAIN}/chambres`, `https://${DOMAIN}/chambres/chambre-api-test`]));
   expect(received.find((s) => s.host === "directloc.localhost")?.urlList).toEqual(["https://directloc.localhost/"]);
+});
+
+test("hôtel démo : aucun envoi, hôtel normal : un envoi", async ({ browser }) => {
+  const suffix = Date.now().toString(36);
+  const demoHost = `demo-${suffix}.example`;
+  const demoName = `Chambre Demo ${suffix}`;
+  const control = `Chambre Normal ${suffix}`;
+  const email = `indexnow-demo-${suffix}@example.com`;
+  const password = "indexnow-demo-password-123";
+  const userId = crypto.randomBytes(16).toString("base64url");
+  let demoId: string | undefined;
+  let createdTenant = false;
+  let previousDomain: string | null = null;
+  try {
+    const existing = await pool.query("SELECT id, domain FROM tenants WHERE slug = 'demo-tenant'");
+    if (existing.rows[0]) {
+      demoId = existing.rows[0].id;
+      previousDomain = existing.rows[0].domain;
+    } else {
+      demoId = (await pool.query("INSERT INTO tenants (name, slug) VALUES ('Hôtel Démo', 'demo-tenant') RETURNING id")).rows[0].id;
+      createdTenant = true;
+    }
+    // Un domaine est posé : sans le garde démo, l'envoi partirait bel et bien.
+    await pool.query("UPDATE tenants SET domain = $2 WHERE id = $1", [demoId, demoHost]);
+    await pool.query("INSERT INTO users (id, name, email, email_verified) VALUES ($1, 'IndexNow Demo', $2, true)", [userId, email]);
+    await pool.query(
+      "INSERT INTO accounts (id, account_id, provider_id, user_id, password) VALUES ($1, $2, 'credential', $2, $3)",
+      [crypto.randomBytes(16).toString("base64url"), userId, await hashPassword(password)],
+    );
+    await pool.query("INSERT INTO user_tenants (user_id, tenant_id) VALUES ($1, $2)", [userId, demoId]);
+
+    const create = async (page: import("@playwright/test").Page, base: string, nom: string) => {
+      await page.goto(`${base}/admin/chambres/new`);
+      await page.fill('[name="nom"]', nom);
+      await page.fill('[name="prix"]', "90");
+      await page.fill('[name="capacite"]', "1");
+      await page.click('[type="submit"]');
+      await expect(page).toHaveURL(/\/admin\/chambres$/);
+    };
+
+    received.length = 0;
+    const demoCtx = await browser.newContext({ storageState: { cookies: [], origins: [] } });
+    const demoPage = await demoCtx.newPage();
+    const demoBase = "http://demo-tenant.localhost:3001";
+    await demoPage.goto(`${demoBase}/login`);
+    await demoPage.fill('[name="email"]', email);
+    await demoPage.fill('[name="password"]', password);
+    await Promise.all([demoPage.waitForURL(/\/admin/), demoPage.click('button[type="submit"]')]);
+    await create(demoPage, demoBase, demoName);
+    await demoCtx.close();
+
+    // Témoin : l'hôtel normal (domaine posé) DOIT envoyer ; son envoi arrivé, celui de la démo (avant) l'aurait été aussi.
+    const normal = await browser.newContext({ storageState: "e2e/.auth/admin.json" });
+    const normalPage = await normal.newPage();
+    await create(normalPage, "http://localhost:3001", control);
+    await normal.close();
+    await expect.poll(() => received.filter((s) => s.host === DOMAIN).length).toBe(1);
+    expect(received.filter((s) => s.host === DOMAIN)[0].urlList.some((u) => u.includes("/chambres/chambre-normal-"))).toBe(true);
+    expect(received.filter((s) => s.host === demoHost)).toHaveLength(0);
+    expect(received.flatMap((s) => s.urlList).some((u) => u.includes("chambre-demo-"))).toBe(false);
+  } finally {
+    await deleteRoomsByName(ctx.tenantId, control);
+    if (demoId) await deleteRoomsByName(demoId, demoName);
+    await pool.query("DELETE FROM users WHERE id = $1", [userId]);
+    if (demoId && createdTenant) await pool.query("DELETE FROM tenants WHERE id = $1", [demoId]);
+    else if (demoId) await pool.query("UPDATE tenants SET domain = $2 WHERE id = $1", [demoId, previousDomain]);
+  }
 });

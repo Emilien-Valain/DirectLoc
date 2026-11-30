@@ -149,6 +149,7 @@ export async function startDossierCheckout(opts: {
 
   // Stripe Connect en direct charge : la session est créée SUR le compte du tenant,
   // qui encaisse 100 % et paie lui-même les frais Stripe (jamais la plateforme).
+  // shortcut: carte seule → session « completed » = payée ; ajouter un moyen différé (SEPA) impose de gérer payment_status et async_payment_* dans le webhook
   const sessionParams: Stripe.Checkout.SessionCreateParams = {
     mode: "payment",
     payment_method_types: ["card"],

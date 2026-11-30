@@ -6,7 +6,7 @@ import RoomDates from "@/components/public/RoomDates";
 import { Breadcrumb, RoomItem, RoomPrice, sortedPhotos } from "@/components/public/Site";
 import { requireTenant, type TenantConfig } from "@/lib/tenant-context";
 import { getRoomBySlugPublic, getRoomsPublic } from "@/lib/queries/public";
-import { getMinPricePerNight } from "@/lib/pricing";
+import { getMinPricesPerNight } from "@/lib/pricing";
 import { getFeesByTenant } from "@/lib/queries/fees";
 import { matchesRoom } from "@/lib/extras";
 import { metaDescription, roomJsonLd, tenantBaseUrl, tenantMetadata } from "@/lib/seo";
@@ -39,10 +39,17 @@ export default async function ChambreDetailPage({
     notFound();
   }
 
-  const [minPrice, fees] = await Promise.all([
-    getMinPricePerNight(room.id, tenant.id),
+  const [allRooms, fees] = await Promise.all([
+    getRoomsPublic(tenant.id),
     getFeesByTenant(tenant.id, { activeOnly: true }),
   ]);
+  // Une seule passe : prix de cette chambre + des autres (« autres chambres »).
+  const minPrices = await getMinPricesPerNight(
+    allRooms.some((r) => r.id === room.id) ? allRooms : [...allRooms, room],
+    tenant.id,
+  );
+  const minPrice = minPrices.get(room.id)!;
+  const withPrice = <T extends { id: string }>(r: T) => ({ ...r, minPrice: minPrices.get(r.id)! });
   const today = parisToday();
   const config = (tenant.config ?? {}) as TenantConfig;
   // Ce que le voyageur doit savoir avant de choisir ses dates, tiré des réglages de l'hôte.
@@ -60,24 +67,19 @@ export default async function ChambreDetailPage({
     ? `+ ${charges.length > 1 ? `${charges.slice(0, -1).join(", ")} et ${charges.at(-1)}` : charges[0]}`
     : null;
   const hasPhotos = sortedPhotos(room.photos).length > 0;
-  const allRooms = await getRoomsPublic(tenant.id);
-  const others = await Promise.all(
-    allRooms
-      .map((r, index) => ({ ...r, index }))
-      .filter((r) => r.id !== room.id)
-      .slice(0, 3)
-      .map(async (r) => ({ ...r, minPrice: await getMinPricePerNight(r.id, tenant.id) })),
-  );
+  const others = allRooms
+    .map((r, index) => ({ ...r, index }))
+    .filter((r) => r.id !== room.id)
+    .slice(0, 3)
+    .map(withPrice);
 
   const jsonLd = <JsonLd data={roomJsonLd(tenant, await tenantBaseUrl(tenant), room)} />;
 
   if (config.template === "carnet") {
-    const all = await Promise.all(
-      allRooms
-        .map((r, index) => ({ ...r, index }))
-        .filter((r) => r.id !== room.id)
-        .map(async (r) => ({ ...r, minPrice: await getMinPricePerNight(r.id, tenant.id) })),
-    );
+    const all = allRooms
+      .map((r, index) => ({ ...r, index }))
+      .filter((r) => r.id !== room.id)
+      .map(withPrice);
     return (
       <PublicLayout>
         {jsonLd}

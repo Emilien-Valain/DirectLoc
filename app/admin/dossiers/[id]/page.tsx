@@ -8,7 +8,7 @@ import { dossierMoney, getDossierForAdmin } from "@/lib/queries/dossiers";
 import { cancelDossier, cancelDossierBooking, setDossierPaid } from "@/lib/actions/bookings";
 import ReservationPdfActions from "@/components/admin/ReservationPdfActions";
 import { ConfirmButton } from "@/components/admin/ConfirmButton";
-import { HOTEL_TIME_ZONE } from "@/lib/date-windows";
+import { HOTEL_TIME_ZONE, nightsBetween } from "@/lib/date-windows";
 import { ChannelTag, StatusBadge, StatusBanner } from "@/components/admin/ui";
 import { Icon } from "@/components/admin/icons";
 import { DossierAddRoomForm, DossierDatesForm } from "@/components/admin/DossierForms";
@@ -97,7 +97,7 @@ export default async function DossierPage({
   const level = dossier.cancellationLevel;
   const lastRefund = refundRows.at(-1);
   const active = bookings.filter((b) => b.status === "pending" || b.status === "confirmed");
-  const nights = Math.round((new Date(dossier.checkOut).getTime() - new Date(dossier.checkIn).getTime()) / 86_400_000);
+  const nights = nightsBetween(dossier.checkIn, dossier.checkOut);
   const guests = bookings.filter((b) => b.status !== "cancelled").reduce((n, b) => n + b.guestCount, 0);
   const children = bookings.filter((b) => b.status !== "cancelled").reduce((n, b) => n + b.childCount, 0);
   const allCancelled = bookings.every((b) => b.status === "cancelled");

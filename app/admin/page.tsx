@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { completeFinishedStays } from "@/lib/queries/bookings";
 import { getDashboardData, WEEK_DAYS } from "@/lib/queries/dashboard";
-import { HOTEL_TIME_ZONE, parisToday, startOfMonth, todayStart } from "@/lib/date-windows";
+import { HOTEL_TIME_ZONE, nightsBetween, parisToday, startOfMonth, todayStart } from "@/lib/date-windows";
 import { networkCounts, networkStatus } from "@/lib/network";
 import { cookies } from "next/headers";
 import { Icon } from "@/components/admin/icons";
@@ -22,10 +22,6 @@ import {
 // Dates de séjour en UTC minuit (ADR-0005) : formatées en UTC pour ne jamais glisser d'un jour.
 function formatDay(d: Date, opts: Intl.DateTimeFormatOptions) {
   return new Date(d).toLocaleDateString("fr-FR", { ...opts, timeZone: "UTC" });
-}
-
-function nightsBetween(a: Date, b: Date) {
-  return Math.round((new Date(b).getTime() - new Date(a).getTime()) / 86400000);
 }
 
 export default async function AdminDashboard() {

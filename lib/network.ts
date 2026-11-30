@@ -16,6 +16,7 @@ import { loadRoomCandidates } from "@/lib/room-combination-candidates";
 import { suggestCombination } from "@/lib/room-combination";
 import { gpsOf, isNetworkMember, planShare, selectNearbyTenants, type NetworkTenantRow, type SharePlan } from "@/lib/network-geo";
 import type { TenantConfig } from "@/lib/tenant-context";
+import { nightsBetween } from "@/lib/date-windows";
 
 /** Tout ce qui traverse la frontière entre tenants. Ne rien ajouter sans réviser l'ADR-0013. */
 export interface Voisin {
@@ -238,7 +239,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
  * jamais dans le passé (`today` = AAAA-MM-JJ à Paris).
  */
 export async function findNearbySlots(q: Omit<VoisinQuery, "originTenantId"> & { tenantId: string; today: string }, max = 3): Promise<NearbySlot[]> {
-  const nights = Math.round((q.checkOut.getTime() - q.checkIn.getTime()) / 86_400_000);
+  const nights = nightsBetween(q.checkIn, q.checkOut);
   const shifts = [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6, 7, -7];
   const tries = shifts
     .map((d) => {

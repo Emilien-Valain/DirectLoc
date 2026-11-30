@@ -1,5 +1,5 @@
 import { appliesToRoom } from "@/lib/room-scope";
-import { and, eq, or, sql } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import type { Tx } from "@/lib/booking-intake";
 import { pricingRules, rooms } from "@/db/schema";
@@ -106,6 +106,36 @@ export async function getMinPricePerNight(
   tenantId: string,
 ): Promise<number> {
   const { basePrice, rules } = await loadPricingContext(roomId, tenantId);
+  return minPriceOver(basePrice, rules);
+}
+
+/**
+ * Même résultat que `getMinPricePerNight` pour plusieurs chambres du tenant,
+ * en 1 requête de règles (au lieu de 2 par chambre). Clé = id de chambre.
+ */
+export async function getMinPricesPerNight(
+  roomList: { id: string; pricePerNight: string }[],
+  tenantId: string,
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (roomList.length === 0) return out;
+  const allRules = await db
+    .select()
+    .from(pricingRules)
+    .where(and(eq(pricingRules.tenantId, tenantId), eq(pricingRules.active, true)));
+  const resolvable: ResolvableRule[] = allRules.map((r) => ({
+    ...r,
+    daysOfWeek: r.daysOfWeek as number[] | null,
+  }));
+  for (const room of roomList) {
+    // Même portée que appliesToRoom : room_ids vide = toutes les chambres.
+    const rules = resolvable.filter((r) => !r.roomIds?.length || r.roomIds.includes(room.id));
+    out.set(room.id, minPriceOver(parseFloat(room.pricePerNight), rules));
+  }
+  return out;
+}
+
+function minPriceOver(basePrice: number, rules: ResolvableRule[]): number {
   if (rules.length === 0) return basePrice;
 
   const start = new Date();

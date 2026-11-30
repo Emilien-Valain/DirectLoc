@@ -4,7 +4,7 @@ import { bookingLines, bookings, disputes, dossiers, payments, refunds, tenants 
 import { admitInTx, priceStay, saveLines, type AdmitInput, type Tx } from "@/lib/booking-intake";
 import { admitRoomsInTx } from "@/lib/dossiers";
 import { openCheckoutDeadline } from "@/lib/checkout-window";
-import { parisToday } from "@/lib/date-windows";
+import { nightsBetween, parisToday } from "@/lib/date-windows";
 import { isStayTooLong, isUuid, STAY_TOO_LONG_MESSAGE } from "@/lib/validation";
 import { getStripe } from "@/lib/stripe";
 import { isDemoTenant } from "@/lib/demo";
@@ -212,7 +212,7 @@ export async function quoteDossierDatesFor(tenantId: string, dossierId: string, 
     const price = await priceStay(db, { ...(await sameStayOn(db, tenantId, b, checkIn, checkOut)), bookingId: b.id });
     totals.push({ bookingId: b.id, total: price.total });
   }
-  return { nights: Math.round((checkOut.getTime() - checkIn.getTime()) / 86_400_000), totals };
+  return { nights: nightsBetween(checkIn, checkOut), totals };
 }
 
 export type AddRoomInput = {

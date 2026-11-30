@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { parisToday } from "@/lib/date-windows";
+import { nightsBetween, parisToday } from "@/lib/date-windows";
 import { formatEuros } from "@/lib/utils";
 import DateField from "@/components/public/DateField";
 import { noCombinationMessage, partyLabel } from "@/lib/dossier-messages";
@@ -101,7 +101,7 @@ export default function Search({
   const past = !!checkIn && checkIn < today;
   const valid = !!checkIn && !!checkOut && checkOut > checkIn && !past;
   const nights = valid
-    ? Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86_400_000)
+    ? nightsBetween(checkIn, checkOut)
     : 0;
 
   function search(e: React.FormEvent) {

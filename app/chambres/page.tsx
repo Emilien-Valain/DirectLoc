@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { requireTenant } from "@/lib/tenant-context";
 import { getRoomsPublic } from "@/lib/queries/public";
-import { getMinPricePerNight } from "@/lib/pricing";
+import { getMinPricesPerNight } from "@/lib/pricing";
 import { tenantMetadata } from "@/lib/seo";
 
 export async function generateMetadata() {
@@ -21,12 +21,8 @@ export async function generateMetadata() {
 export default async function ChambresPage() {
   const tenant = await requireTenant();
   const rawRooms = await getRoomsPublic(tenant.id);
-  const rooms = await Promise.all(
-    rawRooms.map(async (room) => ({
-      ...room,
-      minPrice: await getMinPricePerNight(room.id, tenant.id),
-    })),
-  );
+  const minPrices = await getMinPricesPerNight(rawRooms, tenant.id);
+  const rooms = rawRooms.map((room) => ({ ...room, minPrice: minPrices.get(room.id)! }));
 
   return (
     <PublicLayout>

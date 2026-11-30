@@ -7,7 +7,7 @@ import { GuideHeader } from "@/components/public/templates/Guide";
 import { DefilantFooterTicker, DefilantHeader } from "@/components/public/templates/Defilant";
 import { PostaleHeader } from "@/components/public/templates/Postale";
 import Analytics from "@/components/Analytics";
-import { isDemoTenant } from "@/lib/demo";
+import { isDemoSlug } from "@/lib/demo";
 import { LEGAL_DOC_KINDS, LEGAL_PAGES } from "@/lib/legal-documents";
 import "@/components/public/site.css";
 import "@/components/public/templates/plaque.css";
@@ -78,7 +78,7 @@ export default async function PublicLayout({
   const tenant = await requireTenant();
   const config = (tenant.config ?? {}) as TenantConfig;
   return (
-    <SiteShell tenant={tenant} config={config} demo={await isDemoTenant(tenant.id)}>
+    <SiteShell tenant={tenant} config={config} demo={isDemoSlug(tenant.slug)}>
       {children}
     </SiteShell>
   );

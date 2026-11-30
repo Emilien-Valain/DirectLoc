@@ -14,6 +14,7 @@ import { extraQuantitiesFrom, matchesRoom } from "@/lib/extras";
 import type { CatalogExtra } from "@/lib/queries/extras";
 import type { CatalogFee } from "@/lib/queries/fees";
 import { calendarHrefFor, choices, ForcePanel, StayChoicesFields } from "@/components/admin/StayChoices";
+import { nightsBetween } from "@/lib/date-windows";
 
 /**
  * Fiche Dossier (ADR-0012) : changer les dates de toutes les chambres d'un coup, ajouter une
@@ -231,7 +232,7 @@ export function DossierAddRoomForm({
   const [counts, setCounts] = useState<Record<string, number>>({});
   const [total, setTotal] = useState<number | null>(null);
   const room = rooms.find((r) => r.id === roomId);
-  const nights = Math.round((Date.parse(checkOut) - Date.parse(checkIn)) / 86_400_000);
+  const nights = nightsBetween(checkIn, checkOut);
 
   const refreshQuote = () => {
     clearTimeout(timer.current);

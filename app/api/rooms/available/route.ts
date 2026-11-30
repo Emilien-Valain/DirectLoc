@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getAvailableRooms } from "@/lib/availability";
-import { getMinPricePerNight } from "@/lib/pricing";
+import { getMinPricesPerNight } from "@/lib/pricing";
 import { isStayTooLong, isUuid, STAY_TOO_LONG_MESSAGE } from "@/lib/validation";
 
 /**
@@ -62,9 +62,10 @@ export async function GET(request: NextRequest) {
   );
 
   // Ajouter le prix minimum par chambre (pour "à partir de X€/nuit")
-  const roomsWithMinPrice = await Promise.all(
+  const minPrices = await getMinPricesPerNight(availableRooms, tenantId);
+  const roomsWithMinPrice =
     // Champs publics seulement : le message d'email (codes d'accès…) ne doit jamais sortir.
-    availableRooms.map(async (room) => ({
+    availableRooms.map((room) => ({
       id: room.id,
       name: room.name,
       slug: room.slug,
@@ -72,9 +73,8 @@ export async function GET(request: NextRequest) {
       pricePerNight: room.pricePerNight,
       capacity: room.capacity,
       photos: room.photos,
-      minPricePerNight: await getMinPricePerNight(room.id, tenantId),
-    })),
-  );
+      minPricePerNight: minPrices.get(room.id)!,
+    }));
 
   return NextResponse.json({ rooms: roomsWithMinPrice });
 }
