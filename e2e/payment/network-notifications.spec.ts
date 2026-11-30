@@ -256,9 +256,11 @@ test.describe("Paiement — Réseau des Voisins : notifications de Renvoi", () =
     const ofB = await dossierAt("b"); // pas un Dossier de A
     const ofAOtherDates = await dossierAt("a", { guest: GUEST_A });
     await pool.query("UPDATE dossiers SET check_out = '2034-05-14' WHERE id = $1", [ofAOtherDates.dossierId]);
-    for (const dossier of [ofB.dossierId, ofAOtherDates.dossierId, crypto.randomUUID(), "pas-un-uuid", "' OR 1=1--"]) {
+    // Chaque clic a un nombre de personnes différent : un clic identique dans les 10 min ne ferait qu'une ligne.
+    const dossiers = [ofB.dossierId, ofAOtherDates.dossierId, crypto.randomUUID(), "pas-un-uuid", "' OR 1=1--"];
+    for (const [i, dossier] of dossiers.entries()) {
       const res = await request.get(
-        `http://${slug.a}.localhost:3001/voisin/${slug.b}?checkIn=${IN}&checkOut=${OUT}&adults=2&kind=shared&dossier=${encodeURIComponent(dossier)}`,
+        `http://${slug.a}.localhost:3001/voisin/${slug.b}?checkIn=${IN}&checkOut=${OUT}&adults=${2 + i}&kind=shared&dossier=${encodeURIComponent(dossier)}`,
         { maxRedirects: 0, headers: { "x-forwarded-for": `10.42.${Math.floor(Math.random() * 250)}.9` } },
       );
       expect(res.status(), dossier).toBe(302);

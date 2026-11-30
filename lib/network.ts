@@ -7,7 +7,7 @@
  * rien n'est écrit, aucune réservation, aucun Dossier ni voyageur n'est lu en sortie.
  * Sortie volontairement réduite à des faits publics (type `Voisin`).
  */
-import { and, eq, gte, inArray, lt, or, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { bookings, dossiers, referrals, tenants } from "@/db/schema";
 import { isUuid } from "@/lib/validation";
@@ -95,6 +95,9 @@ export async function resolveVoisinId(id: unknown, hostTenantId: string): Promis
   return nearby.some((n) => n.row.id === id) ? id : null;
 }
 
+/** Fenêtre pendant laquelle un renvoi identique (même clic répété) n'est compté qu'une fois. */
+const REFERRAL_DEDUPE_MINUTES = 10;
+
 /**
  * Enregistre un Renvoi : aucune donnée voyageur, seulement le séjour cherché. Partage d'un groupe :
  * `fromDossierId` = le Dossier de l'hôte qui envoie, gardé seulement s'il est bien à lui et aux
@@ -125,6 +128,25 @@ export async function recordReferral(r: {
       .limit(1);
     fromDossierId = own?.id ?? null;
   }
+  // Un même clic répété (rechargement, bot) ne compte qu'une fois par fenêtre.
+  // shortcut: pas d'index unique ni de verrou : deux clics simultanés peuvent encore créer deux lignes.
+  const [dup] = await db
+    .select({ id: referrals.id })
+    .from(referrals)
+    .where(
+      and(
+        eq(referrals.fromTenantId, r.fromTenantId),
+        eq(referrals.toTenantId, r.toTenantId),
+        eq(referrals.checkIn, r.checkIn),
+        eq(referrals.checkOut, r.checkOut),
+        eq(referrals.guestCount, r.guestCount),
+        eq(referrals.kind, r.kind),
+        fromDossierId ? eq(referrals.fromDossierId, fromDossierId) : isNull(referrals.fromDossierId),
+        sql`${referrals.createdAt} > now() - make_interval(mins => ${REFERRAL_DEDUPE_MINUTES})`,
+      ),
+    )
+    .limit(1);
+  if (dup) return;
   await db.insert(referrals).values({ ...r, fromDossierId });
 }
 

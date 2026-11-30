@@ -296,4 +296,38 @@ test.describe("Public — Réseau des Voisins : complet, Renvoi, attribution", (
     for (const v of body.voisins) expect(Object.keys(v).sort()).toEqual(["city", "distanceKm", "name", "slug"]);
     expect(JSON.stringify(body)).not.toContain(slug.c);
   });
+
+  test("clic identique répété en moins de 10 min : deux redirections 302, une seule ligne referrals", async ({ request }) => {
+    // `request` n'hérite pas des en-têtes de la page : une IP à lui, pour la limite de 20 / min.
+    const headers = { "x-forwarded-for": `10.24.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250) + 1}` };
+    const url = `${site("a")}/voisin/${slug.b}?checkIn=${IN}&checkOut=${OUT}&adults=2&minors=0`;
+    for (let i = 0; i < 2; i++) {
+      const res = await request.get(url, { maxRedirects: 0, headers });
+      expect(res.status(), `clic ${i + 1}`).toBe(302);
+      expect(new URL(res.headers()["location"]).origin).toBe(site("b"));
+    }
+    expect(await referralCount()).toBe(1);
+  });
+
+  test("même clic avec un nombre de personnes différent : deux lignes", async ({ request }) => {
+    const headers = { "x-forwarded-for": `10.25.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250) + 1}` };
+    for (const adults of [2, 3]) {
+      const res = await request.get(`${site("a")}/voisin/${slug.b}?checkIn=${IN}&checkOut=${OUT}&adults=${adults}&minors=0`, { maxRedirects: 0, headers });
+      expect(res.status(), `adults=${adults}`).toBe(302);
+    }
+    const { rows } = await pool.query("SELECT guest_count FROM referrals WHERE from_tenant_id = $1 ORDER BY guest_count", [T.a]);
+    expect(rows).toEqual([{ guest_count: 2 }, { guest_count: 3 }]);
+  });
+
+  test("ligne identique vieille de 11 min : un nouveau clic est compté (la fenêtre expire)", async ({ request }) => {
+    await pool.query(
+      `INSERT INTO referrals (from_tenant_id, to_tenant_id, check_in, check_out, guest_count, kind, created_at)
+       VALUES ($1, $2, $3, $4, 2, 'full', now() - interval '11 minutes')`,
+      [T.a, T.b, IN, OUT],
+    );
+    const headers = { "x-forwarded-for": `10.26.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250) + 1}` };
+    const res = await request.get(`${site("a")}/voisin/${slug.b}?checkIn=${IN}&checkOut=${OUT}&adults=2&minors=0`, { maxRedirects: 0, headers });
+    expect(res.status()).toBe(302);
+    expect(await referralCount()).toBe(2);
+  });
 });
