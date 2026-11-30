@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { and, eq, inArray } from "drizzle-orm";
 import { apexHost } from "@/lib/tenant-host";
 import { tenants, userTenants } from "@/db/schema";
-import { checkRateLimit, type RateLimitRule } from "@/lib/rate-limit";
+import { checkRateLimit, clientRateKey, type RateLimitRule } from "@/lib/rate-limit";
 
 // ── Rate limiting rules ───────────────────────────────────────────────────────
 
@@ -17,6 +17,8 @@ const RATE_RULES: Record<string, RateLimitRule> = {
   essayer: { name: "essayer", limit: 20, windowSec: 60 },
   // /voisin/<slug> écrit un Renvoi en base à chaque clic.
   voisin: { name: "voisin", limit: 20, windowSec: 60 },
+  // /reserver/chambres : ~3 requêtes SQL par chambre ; généreux pour un humain qui change de dates.
+  search: { name: "search", limit: 60, windowSec: 60 },
 };
 
 // ── Cache in-memory tenant (5 min) ──────────────────────────────────────────
@@ -105,9 +107,7 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // ── Rate limiting ───────────────────────────────────────────────────────
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? request.headers.get("x-real-ip")
-    ?? "unknown";
+  const ip = clientRateKey(request.headers);
 
   // Pas de limite sur les webhooks : la signature Stripe rejette déjà les faux appels,
   // et un 429 retarderait les confirmations (Stripe réessaie avec backoff).
@@ -123,6 +123,8 @@ export async function proxy(request: NextRequest) {
     rateRule = RATE_RULES.essayer;
   } else if (pathname.startsWith("/voisin/")) {
     rateRule = RATE_RULES.voisin;
+  } else if (pathname === "/reserver/chambres") {
+    rateRule = RATE_RULES.search;
   }
 
   if (rateRule) {

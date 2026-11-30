@@ -6,10 +6,10 @@ import * as schema from "@/db/schema";
 import { sendPasswordResetEmail } from "@/lib/email";
 import type { TenantConfig } from "@/lib/tenant-context";
 import { prodTrustedOrigins } from "@/lib/trusted-origins";
-import { APIError, createAuthEndpoint } from "better-auth/api";
+import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import type { BetterAuthPlugin } from "better-auth";
-import { demoUserEmail } from "@/lib/demo";
+import { demoUserEmail, isDemoForbiddenAuthPath } from "@/lib/demo";
 
 const DEMO_SESSION_SEC = 2 * 3600;
 
@@ -35,6 +35,21 @@ const demoSession = {
         return ctx.json({ ok: true });
       },
     ),
+  },
+  // Le compte démo est partagé par tous les visiteurs : pas de liste/révocation des sessions
+  // (fuite d'IP, déconnexion de tous) ni de modification du compte. sign-out reste permis.
+  hooks: {
+    before: [
+      {
+        matcher: (ctx) => isDemoForbiddenAuthPath(ctx.path),
+        handler: createAuthMiddleware(async (ctx) => {
+          const session = await getSessionFromCtx(ctx);
+          if (session?.user.email === demoUserEmail()) {
+            throw new APIError("FORBIDDEN", { message: "Indisponible sur le compte de démonstration" });
+          }
+        }),
+      },
+    ],
   },
 } satisfies BetterAuthPlugin;
 

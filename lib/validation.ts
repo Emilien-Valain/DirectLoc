@@ -433,6 +433,15 @@ export const pricingRuleSchema = z
   )
   .refine(...periodInOrder);
 
+/** Hôtes Google Maps acceptés : google.<tld> (et sous-domaines), goo.gl, maps.app.goo.gl. */
+export function isGoogleMapsHost(hostname: string): boolean {
+  return (
+    /(^|\.)google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(hostname) ||
+    hostname === "goo.gl" ||
+    hostname === "maps.app.goo.gl"
+  );
+}
+
 export const locationSchema = z.object({
   city: z.string().max(100, "Commune trop longue (100 caractères max)").optional(),
   googleMapsUrl: z
@@ -443,11 +452,7 @@ export const locationSchema = z.object({
         if (!url) return true;
         try {
           const parsed = new URL(url);
-          return (
-            parsed.hostname.includes("google") ||
-            parsed.hostname.includes("goo.gl") ||
-            parsed.hostname.includes("maps.app")
-          );
+          return parsed.protocol === "https:" && isGoogleMapsHost(parsed.hostname);
         } catch {
           return false;
         }

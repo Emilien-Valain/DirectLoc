@@ -3,7 +3,7 @@
 import { headers } from "next/headers";
 import { z } from "zod";
 import { sendCallbackRequest } from "@/lib/email";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, clientRateKey } from "@/lib/rate-limit";
 import { safeParseFormData } from "@/lib/validation";
 import { browserDistinctId, captureServer, partnerCode } from "@/lib/analytics";
 
@@ -29,7 +29,7 @@ export async function requestCallback(_prev: CallbackState, formData: FormData):
   }
 
   const h = await headers();
-  const ip = h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? h.get("x-real-ip") ?? "unknown";
+  const ip = clientRateKey(h);
   if (checkRateLimit({ name: "callback", limit: 5, windowSec: 3600 }, ip).limited) {
     return { error: "Trop de demandes depuis votre connexion. Réessayez dans une heure ou appelez-nous." };
   }

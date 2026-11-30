@@ -379,6 +379,69 @@ test.describe("Paiement — Webhook Stripe", () => {
     }
   });
 
+  test("hôte confirme pendant le paiement : payment paid avec payment_intent (remboursable), client confirmé une seule fois (audit 2026-11b/01)", async ({
+    request,
+  }) => {
+    const { tenantId, apiRoomId } = loadTestContext();
+    const sessionId = `cs_test_hostconfirm_${Date.now()}`;
+    const paymentIntent = `pi_test_hostconfirm_${Date.now()}`;
+    const guestEmail = `hostconfirm-${Date.now()}@example.com`;
+    const bookingId = await createTestBookingWithPayment(pool, tenantId, apiRoomId, sessionId);
+    // L'hôte clique « Confirmer » pendant que le client est sur Stripe Checkout.
+    await pool.query("UPDATE bookings SET status = 'confirmed', guest_email = $2 WHERE id = $1", [bookingId, guestEmail]);
+    const admins = (
+      await pool.query(
+        "SELECT u.email FROM user_tenants ut JOIN users u ON u.id = ut.user_id WHERE ut.tenant_id = $1",
+        [tenantId],
+      )
+    ).rows.map((r) => r.email as string);
+
+    const sink = await startSmtpSink();
+    const send = () => {
+      const payload = JSON.stringify({
+        id: `evt_test_${Date.now()}_${Math.random()}`,
+        type: "checkout.session.completed",
+        data: { object: { id: sessionId, payment_intent: paymentIntent, metadata: { bookingId, tenantId } } },
+      });
+      return request.post(`${BASE_URL}/api/webhooks/stripe`, {
+        data: payload,
+        headers: {
+          "content-type": "application/json",
+          "stripe-signature": generateStripeSignature(payload, WEBHOOK_SECRET),
+        },
+      });
+    };
+    const toGuest = () => sink.mails.filter((m) => m.to.includes(guestEmail));
+    // Notification admin : elle cite l'email du client.
+    const toAdmins = () => sink.mails.filter((m) => m.to.some((t) => admins.includes(t)) && mailBody(m).includes(guestEmail));
+
+    try {
+      expect((await send()).status()).toBe(200);
+
+      const booking = await pool.query("SELECT status FROM bookings WHERE id = $1", [bookingId]);
+      expect(booking.rows[0].status).toBe("confirmed");
+      // Paiement enregistré avec son payment_intent : remboursement et synchro refund/litige possibles.
+      const payment = await pool.query(
+        "SELECT status, stripe_payment_id FROM payments WHERE stripe_session_id = $1",
+        [sessionId],
+      );
+      expect(payment.rows[0]).toEqual({ status: "paid", stripe_payment_id: paymentIntent });
+
+      // Le client reçoit sa confirmation, les admins la notification ; aucune alerte « remboursez ».
+      await expect.poll(() => toGuest().length).toBe(1);
+      await expect.poll(() => toAdmins().length).toBe(admins.length);
+      expect(sink.mails.some((m) => m.raw.includes("remboursez"))).toBe(false);
+
+      // Re-livraison Stripe : rien de plus.
+      expect((await send()).status()).toBe(200);
+      expect(toGuest()).toHaveLength(1);
+      expect(toAdmins()).toHaveLength(admins.length);
+    } finally {
+      await sink.stop();
+      await deleteDossierOf(pool, bookingId);
+    }
+  });
+
   // ─── Stripe Connect en direct charge (audit 2026-10b/01) ────────────────────
   // La session vit sur le compte du tenant : l'événement arrive par l'endpoint Connect,
   // signé avec STRIPE_CONNECT_WEBHOOK_SECRET et porteur de `account`.

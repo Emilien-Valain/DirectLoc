@@ -22,7 +22,7 @@ import { grandTotal } from "@/lib/extras";
 import { MAX_STRIPE_LINE_ITEMS, MIN_STRIPE_AMOUNT, roomLineItems, startDossierCheckout } from "@/lib/checkout-lines";
 import { resolveVia } from "@/lib/network";
 import { formatShare, parseShare } from "@/lib/network-geo";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, clientRateKey } from "@/lib/rate-limit";
 import { dossierPublicSchema, safeParseFormData } from "@/lib/validation";
 
 /** Une chambre et sa répartition, telle que le formulaire l'affiche. */
@@ -63,7 +63,7 @@ export async function createDossierPublic(
   if ("error" in parsed) return { ...parsed, values };
 
   // Même budget que le formulaire d'une chambre : un bot ne double pas sa mise.
-  const ip = headersList.get("x-forwarded-for")?.split(",")[0]?.trim() ?? headersList.get("x-real-ip") ?? "unknown";
+  const ip = clientRateKey(headersList);
   if (checkRateLimit({ name: "booking-public", limit: 5, windowSec: 600 }, ip).limited) {
     return { error: "Trop de tentatives, réessayez dans quelques minutes.", values };
   }

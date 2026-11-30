@@ -60,3 +60,26 @@ export function checkRateLimit(
 
   return { limited: false };
 }
+
+/**
+ * Clé de limitation pour une IP : IPv4 inchangée, IPv4-mappée (`::ffff:1.2.3.4`) ramenée
+ * à l'IPv4, IPv6 réduite à son préfixe /64 (un bot en change dans tout son /64).
+ */
+export function ipRateKey(raw: string): string {
+  const ip = raw.trim().toLowerCase().split("%")[0];
+  if (!ip.includes(":")) return ip;
+  const mapped = ip.match(/^(?:0*:)*:?ffff:(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (mapped) return mapped[1];
+  const [head, tail = ""] = ip.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups = ip.includes("::") ? [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t] : h;
+  if (groups.length !== 8) return ip;
+  return groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":") + "::/64";
+}
+
+/** IP du client d'après les en-têtes du reverse proxy, normalisée pour checkRateLimit. */
+export function clientRateKey(headers: { get(name: string): string | null }): string {
+  const raw = headers.get("x-forwarded-for")?.split(",")[0]?.trim() || headers.get("x-real-ip") || "unknown";
+  return ipRateKey(raw);
+}

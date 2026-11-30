@@ -16,7 +16,7 @@ import { createDossier } from "@/lib/dossiers";
 import { resolveVia } from "@/lib/network";
 import { formatShare, parseShare } from "@/lib/network-geo";
 import { acceptedTermsFor } from "@/lib/legal-settings";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { checkRateLimit, clientRateKey } from "@/lib/rate-limit";
 import { bookingPublicSchema, safeParseFormData } from "@/lib/validation";
 import { extraQuantitiesFrom } from "@/lib/extras";
 import { MIN_STRIPE_AMOUNT, roomLineItems, startDossierCheckout } from "@/lib/checkout-lines";
@@ -56,9 +56,7 @@ export async function createBookingPublic(
 
   // Le proxy ne limite que /api/* : sans ceci, un bot peut garder toutes les chambres en pending.
   // Compté après la saisie : un client qui corrige ses fautes de frappe ne s'enferme pas dehors.
-  const ip = headersList.get("x-forwarded-for")?.split(",")[0]?.trim()
-    ?? headersList.get("x-real-ip")
-    ?? "unknown";
+  const ip = clientRateKey(headersList);
   if (checkRateLimit({ name: "booking-public", limit: 5, windowSec: 600 }, ip).limited) {
     return { error: "Trop de tentatives, réessayez dans quelques minutes.", values };
   }

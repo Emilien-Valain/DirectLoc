@@ -88,31 +88,45 @@ export async function POST(request: NextRequest) {
 
   switch (event.type) {
     case "checkout.session.completed": {
-      // Transition légale + idempotence : ne confirmer QUE depuis `pending`, toutes
-      // les chambres du Dossier d'un coup. Stripe livre chaque événement au moins
-      // une fois (retries) ; une livraison dupliquée, ou un événement tardif sur un
-      // Dossier déjà confirmé/annulé, n'affecte aucune ligne — on n'envoie alors pas
-      // d'email en double et on ne « ressuscite » pas une réservation annulée.
-      const confirmed = await confirmDossier(dossierId, tenantId);
+      // Le paiement d'abord (`pending → paid`, une seule fois), puis les chambres
+      // (`pending → confirmed`, toutes d'un coup). Stripe livre chaque événement au moins
+      // une fois : une re-livraison ne change plus rien → pas d'email en double, et on ne
+      // « ressuscite » pas une réservation annulée. Dans cet ordre, un échec entre les deux
+      // se rattrape au rejeu (les chambres encore `pending` sont confirmées), et le paiement
+      // est enregistré même si l'hôte a confirmé à la main pendant que le client payait.
+      const stripePaymentId = session.payment_intent as string;
+      const newlyPaid =
+        (
+          await db
+            .update(payments)
+            .set({ status: "paid", stripePaymentId })
+            .where(and(eq(payments.stripeSessionId, session.id), eq(payments.status, "pending")))
+            .returning({ id: payments.id })
+        ).length > 0;
+      let confirmed = await confirmDossier(dossierId, tenantId);
 
       if (confirmed.length === 0) {
-        await handlePaidAfterCancellation(session, dossierId, tenantId);
-        break;
+        if (!newlyPaid) break; // re-livraison : déjà traité
+        // L'hôte a confirmé (« Confirmer ») pendant le paiement : le client reçoit quand même
+        // sa confirmation, l'hôte la notification de paiement.
+        confirmed = (
+          await db
+            .select({ id: bookings.id })
+            .from(bookings)
+            .where(and(eq(bookings.dossierId, dossierId), eq(bookings.tenantId, tenantId), eq(bookings.status, "confirmed")))
+        ).map((b) => b.id);
+        if (confirmed.length === 0) {
+          await alertPaidAfterCancellation(dossierId, tenantId, stripePaymentId);
+          break;
+        }
       }
 
-      await db
-        .update(payments)
-        .set({
-          status: "paid",
-          stripePaymentId: session.payment_intent as string,
-        })
-        .where(eq(payments.stripeSessionId, session.id));
       captureServer("booking_paid", { surface: "tenant_site", tenant_id: tenantId }, session.metadata?.posthogDistinctId);
       // Une chambre annulée par l'hôte pendant le paiement : l'argent la couvre aussi.
       await alertPartialRefund(session, dossierId, tenantId, confirmed[0]);
 
       // Envoyer les emails (best-effort, ne pas bloquer le webhook) : un par Dossier,
-      // pour les chambres qui viennent d'être confirmées.
+      // pour les chambres confirmées par ce paiement.
       try {
         const ctx = await loadDossierEmailContext(confirmed, tenantId);
         if (ctx) {
@@ -133,7 +147,7 @@ export async function POST(request: NextRequest) {
         console.error("Erreur envoi email après paiement:", emailError);
       }
       // Réseau des Voisins : Voisin + envoyeur (Dossier attribué), contacts d'un groupe partagé.
-      // Une seule fois (marqueur réservé) ; une re-livraison n'arrive jamais ici (rien confirmé).
+      // Une seule fois (marqueur réservé) ; une re-livraison n'arrive jamais ici (rien de neuf).
       await notifyNetworkConfirmation(dossierId, tenantId);
 
       break;
@@ -197,28 +211,16 @@ async function sessionDossier(session: Stripe.Checkout.Session, tenantId: string
 /**
  * Paiement abouti sur un Dossier annulé entre-temps (annulation admin pendant
  * que le client était sur Stripe Checkout). On ne ressuscite pas les réservations,
- * mais l'argent est bien encaissé : on marque le payment `paid` et on alerte
- * l'hôte pour qu'il rembourse. Pas de remboursement automatique (décision).
- * Idempotent : seul le passage `pending → paid` du payment déclenche l'alerte.
+ * mais l'argent est bien encaissé (payment déjà `paid`) : on alerte l'hôte pour qu'il
+ * rembourse. Pas de remboursement automatique (décision). Appelé seulement au passage
+ * `pending → paid` du payment : pas d'alerte en double.
  */
-async function handlePaidAfterCancellation(
-  session: Stripe.Checkout.Session,
-  dossierId: string,
-  tenantId: string,
-) {
+async function alertPaidAfterCancellation(dossierId: string, tenantId: string, stripePaymentId: string) {
   const rows = await db
     .select({ id: bookings.id, status: bookings.status })
     .from(bookings)
     .where(and(eq(bookings.dossierId, dossierId), eq(bookings.tenantId, tenantId)));
   if (rows.length === 0 || rows.some((b) => b.status !== "cancelled")) return;
-
-  const stripePaymentId = session.payment_intent as string;
-  const paid = await db
-    .update(payments)
-    .set({ status: "paid", stripePaymentId })
-    .where(and(eq(payments.stripeSessionId, session.id), eq(payments.status, "pending")))
-    .returning({ id: payments.id });
-  if (paid.length === 0) return;
 
   console.error(
     `[stripe] Paiement reçu sur un Dossier annulé — dossier ${dossierId}, payment_intent ${stripePaymentId} : remboursement à faire`,
