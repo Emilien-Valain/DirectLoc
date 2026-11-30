@@ -33,7 +33,7 @@ export const idOf = (v: string | { id: string } | null | undefined) => (typeof v
 /**
  * Paiement visé par un événement Stripe (remboursement, litige), avec son tenant et son Dossier.
  * Le paiement est le nôtre (écrit par ce serveur) ; le compte de l'événement doit être celui du
- * tenant (démo : événement plateforme sans compte, en test uniquement). `null` sinon (journalisé).
+ * paiement (repli : compte actuel du tenant pour les anciennes lignes ; démo : événement plateforme sans compte, en test uniquement). `null` sinon (journalisé).
  */
 export async function resolveEventPayment(event: Stripe.Event, paymentIntent: string) {
   const [row] = await db
@@ -43,6 +43,7 @@ export async function resolveEventPayment(event: Stripe.Event, paymentIntent: st
       tenantId: payments.tenantId,
       dossierTenantId: dossiers.tenantId,
       stripeAccountId: tenants.stripeAccountId,
+      paymentAccountId: payments.stripeAccountId,
     })
     .from(payments)
     .innerJoin(dossiers, eq(dossiers.id, payments.dossierId))
@@ -54,8 +55,10 @@ export async function resolveEventPayment(event: Stripe.Event, paymentIntent: st
     return null;
   }
   const demo = await isDemoTenant(row.tenantId);
-  // Démo : compte plateforme, en test uniquement. Hôtel : le compte connecté de l'événement est le sien.
-  const sameAccount = demo ? !event.account : !!event.account && event.account === row.stripeAccountId;
+  // Démo : compte plateforme, en test uniquement. Hôtel : le compte de l'événement est celui du paiement
+  // (pas le compte actuel du tenant, qui change après déconnexion/reconnexion).
+  const account = row.paymentAccountId ?? row.stripeAccountId;
+  const sameAccount = demo ? !event.account : !!event.account && event.account === account;
   if (!sameAccount || !stripeModeAllowed(event.livemode, demo)) {
     console.error(`[stripe] Événement ${event.id} (compte ${event.account ?? "plateforme"}, livemode=${event.livemode}) ignoré : paiement ${paymentIntent} d'un autre compte ou mode incompatible`);
     return null;

@@ -3,9 +3,7 @@
 import { fullName } from "@/lib/guest-name";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { db } from "@/lib/db";
-import { bookings, payments, tenants } from "@/db/schema";
+import { bookings } from "@/db/schema";
 import {
   admitBooking,
   BookingRulesError,
@@ -18,16 +16,10 @@ import { createDossier } from "@/lib/dossiers";
 import { resolveVia } from "@/lib/network";
 import { formatShare, parseShare } from "@/lib/network-geo";
 import { acceptedTermsFor } from "@/lib/legal-settings";
-import { CHECKOUT_TTL_MINUTES } from "@/lib/checkout-window";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { amountBucket, browserDistinctId, captureServer } from "@/lib/analytics";
 import { bookingPublicSchema, safeParseFormData } from "@/lib/validation";
 import { extraQuantitiesFrom } from "@/lib/extras";
-import { openCheckoutOrRollback, roomLineItems } from "@/lib/checkout-lines";
-import type Stripe from "stripe";
-
-/** Montant minimum d'un paiement Stripe en euros. */
-const MIN_STRIPE_AMOUNT = 0.5;
+import { MIN_STRIPE_AMOUNT, roomLineItems, startDossierCheckout } from "@/lib/checkout-lines";
 
 /**
  * Server action publique pour créer une réservation.
@@ -158,66 +150,25 @@ export async function createBookingPublic(
   }
   const { room, breakdown, lines, total, dossierId } = admitted;
   const nights = breakdown.nights.length;
-  const totalPrice = total.toFixed(2);
 
-  // Récupérer le tenant (nom + compte Stripe Connect)
-  const [tenant] = await db
-    .select({ name: tenants.name, stripeAccountId: tenants.stripeAccountId })
-    .from(tenants)
-    .where(eq(tenants.id, tenantId))
-    .limit(1);
-
-  const formatDate = (d: Date) =>
-    d.toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
-
-  const origin =
-    headersList.get("origin") ??
-    headersList.get("x-forwarded-proto") + "://" + headersList.get("host");
-
-  // Stripe Connect en direct charge : la session est créée SUR le compte du tenant,
-  // qui encaisse 100 % et paie lui-même les frais Stripe (jamais la plateforme).
-  const stripeAccountId = tenant?.stripeAccountId;
-  // Relayé par Stripe jusqu'au webhook pour rattacher booking_paid au même visiteur.
-  const distinctId = await browserDistinctId();
-
-  const sessionParams: Stripe.Checkout.SessionCreateParams = {
-    mode: "payment",
-    payment_method_types: ["card"],
-    customer_email: guestEmail,
-    line_items: roomLineItems({
-      name: `${room.name} — ${nights} nuit${nights > 1 ? "s" : ""}`,
-      description: `${formatDate(checkIn)} → ${formatDate(checkOut)} · ${tenant?.name ?? ""}`,
-      accommodation: breakdown.totalPrice,
-      lines,
-    }),
-    metadata: {
-      dossierId,
-      tenantId,
-      ...(distinctId && { posthogDistinctId: distinctId }),
-    },
-    success_url: `${origin}/reserver/confirmation?session_id={CHECKOUT_SESSION_ID}${shareQuery}`,
-    cancel_url: `${origin}/reserver/${roomId}?cancelled=true`,
-    expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_TTL_MINUTES * 60,
-  };
-
-  const checkout = await openCheckoutOrRollback(tenantId, dossierId, stripeAccountId, sessionParams);
-  if (!checkout.session) return { error: checkout.error, values };
-  const session = checkout.session;
-
-  // Insérer le payment en DB
-  await db.insert(payments).values({
+  const res = await startDossierCheckout({
     tenantId,
     dossierId,
-    stripeSessionId: session.id,
-    amount: totalPrice,
-    currency: "eur",
-    status: "pending",
+    total,
+    guestEmail,
+    checkIn,
+    checkOut,
+    successQuery: shareQuery,
+    cancelPath: `/reserver/${roomId}?cancelled=true`,
+    analytics: { nights },
+    lineItems: ({ dates }) =>
+      roomLineItems({
+        name: `${room.name} — ${nights} nuit${nights > 1 ? "s" : ""}`,
+        description: dates,
+        accommodation: breakdown.totalPrice,
+        lines,
+      }),
   });
-
-  captureServer(
-    "booking_submitted",
-    { surface: "tenant_site", tenant_id: tenantId, nights, amount_bucket: amountBucket(total) },
-    distinctId,
-  );
-  redirect(session.url!);
+  if ("error" in res) return { error: res.error, values };
+  redirect(res.url);
 }

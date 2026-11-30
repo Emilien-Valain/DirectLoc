@@ -67,7 +67,7 @@ const refundObj = (id: string, pi: string, amountCents: number, status = "succee
 });
 
 /** Dossier payé en ligne (une chambre confirmée) ; renvoie ses ids. */
-async function insertPaid(tenantId: string, roomId: string | null, paid = "200.00") {
+async function insertPaid(tenantId: string, roomId: string | null, paid = "200.00", account: string | null = null) {
   const pi = uid("pi_test_hook");
   const { rows } = await pool.query(
     `INSERT INTO dossiers (tenant_id, check_in, check_out, guest_name, guest_email) VALUES ($1, '2036-07-10', '2036-07-12', 'Voyageur Hook', $2) RETURNING id`,
@@ -82,8 +82,8 @@ async function insertPaid(tenantId: string, roomId: string | null, paid = "200.0
     );
   }
   const p = await pool.query(
-    `INSERT INTO payments (tenant_id, dossier_id, stripe_session_id, stripe_payment_id, amount, currency, status) VALUES ($1, $2, $3, $4, $5, 'eur', 'paid') RETURNING id`,
-    [tenantId, dossierId, uid("cs_test_hook"), pi, paid],
+    `INSERT INTO payments (tenant_id, dossier_id, stripe_session_id, stripe_payment_id, amount, currency, status, stripe_account_id) VALUES ($1, $2, $3, $4, $5, 'eur', 'paid', $6) RETURNING id`,
+    [tenantId, dossierId, uid("cs_test_hook"), pi, paid, account],
   );
   return { dossierId, pi, paymentId: p.rows[0].id as string };
 }
@@ -228,6 +228,20 @@ test.describe("Admin — Remboursements : synchro webhook", () => {
     expect(await rowsOf(d.dossierId)).toHaveLength(0);
     expect((await send(request, "refund.created", r, { created: Math.floor(Date.now() / 1000) - 600 })).status()).toBe(200);
     expect(await rowsOf(d.dossierId)).toHaveLength(1);
+  });
+
+  test("ancien compte du paiement (hôtel reconnecté depuis) : remboursement Stripe synchronisé ; le compte actuel et un autre compte n'ont rien à dire", async ({ request }) => {
+    const OLD = `acct_old_${STAMP}`;
+    const d = await insertPaid(ctx.tenantId, ctx.apiRoomId, "200.00", OLD);
+    const r = refundObj("re_old_1", d.pi, 4000);
+    // Compte actuel du tenant et compte rival : ignorés, le paiement n'est pas à eux.
+    expect((await send(request, "refund.created", r, { account: MAIN_ACCOUNT })).status()).toBe(200);
+    expect((await send(request, "refund.created", r, { account: RIVAL_ACCOUNT })).status()).toBe(200);
+    expect(await rowsOf(d.dossierId)).toHaveLength(0);
+    // Compte du paiement : synchronisé, email voyageur.
+    expect((await send(request, "refund.created", r, { account: OLD })).status()).toBe(200);
+    expect(await rowsOf(d.dossierId)).toMatchObject([{ amount: "40.00", status: "succeeded", stripe_refund_id: "re_old_1" }]);
+    expect(guestMails()).toHaveLength(1);
   });
 
   test("isolation : un autre compte connecté, ou aucun compte, visant le paiement de l'hôtel → rien ne bouge ; et inversement", async ({ request }) => {

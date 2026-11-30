@@ -53,7 +53,7 @@ async function insertRoom(name: string, slug: string) {
 /** Dossier payé en ligne (ou réglé hors ligne), inséré en SQL ; ids du Dossier et des chambres. */
 async function insertDossier(
   rooms: { roomId: string; total: string; status?: string }[],
-  opts: { paid?: string; offline?: boolean; checkIn?: string; checkOut?: string; level?: string | null } = {},
+  opts: { paid?: string; account?: string; offline?: boolean; checkIn?: string; checkOut?: string; level?: string | null } = {},
 ) {
   const checkIn = opts.checkIn ?? "2036-06-10";
   const checkOut = opts.checkOut ?? "2036-06-13";
@@ -75,9 +75,9 @@ async function insertDossier(
   }
   if (opts.paid) {
     await pool.query(
-      `INSERT INTO payments (tenant_id, dossier_id, stripe_session_id, stripe_payment_id, amount, currency, status)
-       VALUES ($1, $2, $3, $4, $5, 'eur', 'paid')`,
-      [ctx.tenantId, dossierId, `cs_test_refunds_${STAMP}_${Math.random()}`, `pi_test_refunds_${dossierId}`, opts.paid],
+      `INSERT INTO payments (tenant_id, dossier_id, stripe_session_id, stripe_payment_id, amount, currency, status, stripe_account_id)
+       VALUES ($1, $2, $3, $4, $5, 'eur', 'paid', $6)`,
+      [ctx.tenantId, dossierId, `cs_test_refunds_${STAMP}_${Math.random()}`, `pi_test_refunds_${dossierId}`, opts.paid, opts.account ?? null],
     );
   }
   return { dossierId, bookingIds };
@@ -131,6 +131,26 @@ test.describe("Admin — Remboursements", () => {
     await sink.stop();
     await pool.end();
   });
+
+  for (const tenantAccount of ["acct_test_e2e_reconnected", null] as const) {
+    test(`compte du paiement ≠ compte actuel de l'hôtel (${tenantAccount ? "reconnecté" : "déconnecté"}) : le Refund part sur l'ancien compte`, async ({ page }) => {
+      const OLD = `acct_old_${STAMP}`;
+      const before = (await pool.query("SELECT stripe_account_id FROM tenants WHERE id = $1", [ctx.tenantId])).rows[0].stripe_account_id;
+      const { dossierId } = await insertDossier([{ roomId: roomA, total: "100.00" }], { paid: "100.00", account: OLD });
+      await pool.query("UPDATE tenants SET stripe_account_id = $2 WHERE id = $1", [ctx.tenantId, tenantAccount]);
+      try {
+        await page.goto(`/admin/dossiers/${dossierId}`);
+        const dialog = await openRefund(page);
+        await dialog.locator('[data-refund-shortcut="Tout le restant"]').click();
+        await dialog.locator("[data-refund-submit]").click();
+        await expect(page).toHaveURL(/\?rembourse=1$/);
+        expect(stripeCalls(dossierId).map((c) => c.stripeAccount)).toEqual([OLD]);
+        expect(await refundsOf(dossierId)).toMatchObject([{ amount: "100.00", status: "succeeded" }]);
+      } finally {
+        await pool.query("UPDATE tenants SET stripe_account_id = $2 WHERE id = $1", [ctx.tenantId, before]);
+      }
+    });
+  }
 
   test("rembourser tout depuis la fiche : Refund sur le compte de l'hôtel, ligne « Effectué », email au voyageur", async ({ page }) => {
     const { dossierId } = await insertDossier([{ roomId: roomA, total: "240.00" }], { paid: "240.00" });

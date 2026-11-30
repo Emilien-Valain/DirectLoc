@@ -93,7 +93,7 @@ const disputeObj = (
 });
 
 /** Dossier payé en ligne (une chambre confirmée), conditions acceptées au paiement. */
-async function insertPaid(tenantId: string, roomId: string | null, paid = "200.00", guest = `Voyageur Litige ${STAMP}`) {
+async function insertPaid(tenantId: string, roomId: string | null, paid = "200.00", guest = `Voyageur Litige ${STAMP}`, account: string | null = null) {
   const pi = uid("pi_test_dp");
   const { rows } = await pool.query(
     `INSERT INTO dossiers (tenant_id, check_in, check_out, guest_name, guest_email, accepted_cancellation_text, accepted_cgv_text, terms_accepted_at, cancellation_level)
@@ -109,8 +109,8 @@ async function insertPaid(tenantId: string, roomId: string | null, paid = "200.0
     );
   }
   await pool.query(
-    `INSERT INTO payments (tenant_id, dossier_id, stripe_session_id, stripe_payment_id, amount, currency, status) VALUES ($1, $2, $3, $4, $5, 'eur', 'paid')`,
-    [tenantId, dossierId, uid("cs_test_dp"), pi, paid],
+    `INSERT INTO payments (tenant_id, dossier_id, stripe_session_id, stripe_payment_id, amount, currency, status, stripe_account_id) VALUES ($1, $2, $3, $4, $5, 'eur', 'paid', $6)`,
+    [tenantId, dossierId, uid("cs_test_dp"), pi, paid, account],
   );
   return { dossierId, pi, guest };
 }
@@ -278,6 +278,32 @@ test.describe("Admin — Litiges", () => {
     // Le webhook de clôture qui suit ne change rien.
     await send(request, "charge.dispute.closed", disputeObj(dp.id, d.pi, 20000, "lost"));
     expect(await rowsOf(d.dossierId)).toHaveLength(1);
+  });
+
+  test("ancien compte du paiement : litige créé et alerté depuis ce compte (pas le compte actuel) ; accepter part sur l'ancien compte, même hôtel déconnecté", async ({ request, page }) => {
+    const OLD = `acct_old_dp_${STAMP}`;
+    const d = await insertPaid(ctx.tenantId, ctx.apiRoomId, "200.00", undefined, OLD);
+    const dp = disputeObj(uid("dp"), d.pi, 20000);
+    // Compte actuel et compte rival : ignorés.
+    expect((await send(request, "charge.dispute.created", dp, { account: MAIN_ACCOUNT })).status()).toBe(200);
+    expect((await send(request, "charge.dispute.created", dp, { account: RIVAL_ACCOUNT })).status()).toBe(200);
+    expect(await rowsOf(d.dossierId)).toHaveLength(0);
+    expect(alertMails()).toHaveLength(0);
+    expect((await send(request, "charge.dispute.created", dp, { account: OLD })).status()).toBe(200);
+    expect(await rowsOf(d.dossierId)).toMatchObject([{ stripe_dispute_id: dp.id, status: "needs_response" }]);
+    await expect.poll(() => alertMails().length).toBe(await adminCount(ctx.tenantId));
+
+    // Hôtel déconnecté : l'action part quand même sur le compte du paiement.
+    await pool.query("UPDATE tenants SET stripe_account_id = NULL WHERE id = $1", [ctx.tenantId]);
+    try {
+      await page.goto(`/admin/dossiers/${d.dossierId}`);
+      await page.locator("[data-dispute-card] button", { hasText: "Accepter le litige" }).click();
+      await confirmDialog(page);
+      await expect(page).toHaveURL(/\?litige=accepte$/);
+      expect(stripe.disputes).toEqual([{ id: dp.id, action: "close", params: {}, stripeAccount: OLD }]);
+    } finally {
+      await pool.query("UPDATE tenants SET stripe_account_id = $2 WHERE id = $1", [ctx.tenantId, MAIN_ACCOUNT]);
+    }
   });
 
   test("clôture par webhook : perdu → compté comme remboursé ; gagné → « Litige gagné », remboursement rouvert, disparu après 30 jours", async ({ request, page }) => {

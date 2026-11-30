@@ -232,6 +232,13 @@
       "when": 1795362158078,
       "tag": "0032_network_reports",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796051477627,
+      "tag": "0033_payments_stripe_account",
+      "breakpoints": true
     }
   ]
 }

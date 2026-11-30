@@ -433,6 +433,8 @@ export const payments = pgTable(
       .references(() => dossiers.id),
     stripeSessionId: text("stripe_session_id").unique(),
     stripePaymentId: text("stripe_payment_id").unique(),
+    // Compte connecté qui a encaissé (direct charge) ; null = démo (plateforme) ou paiement antérieur à la colonne.
+    stripeAccountId: text("stripe_account_id"),
     amount: decimal("amount", { precision: 10, scale: 2 }).notNull(),
     currency: text("currency").notNull().default("eur"),
     status: text("status").notNull().default("pending"),

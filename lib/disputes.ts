@@ -116,16 +116,21 @@ export async function disputeEvidenceFor(tenantId: string, d: DisputeRow): Promi
   });
 }
 
-/** Client Stripe et compte du tenant (démo : test, plateforme). */
-async function stripeFor(tenantId: string) {
+/** Client Stripe et compte du paiement (repli : compte actuel du tenant ; démo : test, plateforme). */
+async function stripeFor(tenantId: string, paymentId: string) {
   const demo = await isDemoTenant(tenantId);
   const [tenant] = await db.select({ stripeAccountId: tenants.stripeAccountId }).from(tenants).where(eq(tenants.id, tenantId));
-  if (!demo && !tenant?.stripeAccountId) {
+  const [payment] = await db
+    .select({ stripeAccountId: payments.stripeAccountId })
+    .from(payments)
+    .where(and(eq(payments.id, paymentId), eq(payments.tenantId, tenantId)));
+  const account = payment?.stripeAccountId ?? tenant?.stripeAccountId;
+  if (!demo && !account) {
     throw new DisputeActionError("Votre compte Stripe n'est plus connecté : reconnectez-le dans Paramètres.");
   }
   return {
     stripe: getStripe({ test: demo }),
-    options: demo ? undefined : ({ stripeAccount: tenant!.stripeAccountId! } as Stripe.RequestOptions),
+    options: demo ? undefined : ({ stripeAccount: account! } as Stripe.RequestOptions),
   };
 }
 
@@ -166,7 +171,7 @@ export async function saveDisputeEvidence(
   const evidence = cleanEvidence(input);
   return db.transaction(async (tx) => {
     const d = await lockForResponse(tx, tenantId, disputeId);
-    const { stripe, options } = await stripeFor(tenantId);
+    const { stripe, options } = await stripeFor(tenantId, d.paymentId);
     // Tous les champs : un champ vidé par l'hôte est vidé chez Stripe aussi.
     const params = Object.fromEntries(EVIDENCE_FIELDS.map(({ key }) => [key, evidence[key] ?? ""]));
     let updated: Stripe.Dispute;
@@ -188,7 +193,7 @@ export async function saveDisputeEvidence(
 export async function acceptDispute(tenantId: string, disputeId: string): Promise<{ status: string }> {
   return db.transaction(async (tx) => {
     const d = await lockForResponse(tx, tenantId, disputeId);
-    const { stripe, options } = await stripeFor(tenantId);
+    const { stripe, options } = await stripeFor(tenantId, d.paymentId);
     let closed: Stripe.Dispute;
     try {
       closed = await stripe.disputes.close(d.stripeDisputeId, {}, options);

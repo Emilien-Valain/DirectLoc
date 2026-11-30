@@ -54,6 +54,9 @@ async function cleanup(email: string) {
   await pool.query("DELETE FROM dossiers WHERE guest_email = $1", [email]);
 }
 
+const paymentAccount = async (email: string) =>
+  (await pool.query("SELECT stripe_account_id FROM payments WHERE dossier_id IN (SELECT dossier_id FROM bookings WHERE guest_email = $1)", [email])).rows;
+
 const count = async (email: string) =>
   (await pool.query(
     "SELECT (SELECT count(*) FROM bookings WHERE guest_email = $1)::int AS b, (SELECT count(*) FROM dossiers WHERE guest_email = $1)::int AS d",
@@ -68,6 +71,12 @@ test.describe("Paiement — direct charge, une chambre", () => {
       await expect(page).toHaveURL(/\/reserver\/confirmation\?session_id=cs_test_fake_/, { timeout: 15_000 });
       expect(stripe.sessions).toHaveLength(1);
       expect(stripe.sessions[0].stripeAccount).toBe("acct_test_e2e_main");
+      // Le compte qui a encaissé est gardé sur le paiement (litiges/remboursements après reconnexion).
+      expect(await paymentAccount(email)).toEqual([{ stripe_account_id: "acct_test_e2e_main" }]);
+      // Dates de la description Stripe : jour du séjour en UTC (dates domaine = UTC minuit), pas décalé par le fuseau du serveur.
+      const day = (d: string) => new Date(d + "T00:00:00.000Z").toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" });
+      const description = stripe.sessions[0].params["line_items[0][price_data][product_data][description]"];
+      expect(description).toContain(`${day(IN)} → ${day(OUT)}`);
     } finally {
       await cleanup(email);
     }
@@ -126,6 +135,7 @@ test.describe("Paiement — direct charge, une chambre", () => {
       await expect(page).toHaveURL(/\/reserver\/confirmation\?session_id=cs_test_fake_/, { timeout: 15_000 });
       expect(stripe.sessions).toHaveLength(1);
       expect(stripe.sessions[0].stripeAccount).toBeUndefined();
+      expect(await paymentAccount(email)).toEqual([{ stripe_account_id: null }]);
     } finally {
       await cleanup(email);
       await pool.query("DELETE FROM rooms WHERE id = $1", [roomId]);

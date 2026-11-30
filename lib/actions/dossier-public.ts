@@ -2,10 +2,8 @@
 
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
-import type Stripe from "stripe";
 import { db } from "@/lib/db";
-import { bookings, payments, tenants } from "@/db/schema";
+import { bookings } from "@/db/schema";
 import { fullName } from "@/lib/guest-name";
 import {
   BookingRulesError,
@@ -21,16 +19,11 @@ import { loadRoomCandidates, type LoadedCandidate } from "@/lib/room-combination
 import { ruleReasons, suggestCombination, validateCombination } from "@/lib/room-combination";
 import { combinationErrorMessage, noCombinationMessage } from "@/lib/dossier-messages";
 import { grandTotal } from "@/lib/extras";
-import { MAX_STRIPE_LINE_ITEMS, openCheckoutOrRollback, roomLineItems } from "@/lib/checkout-lines";
-import { CHECKOUT_TTL_MINUTES } from "@/lib/checkout-window";
+import { MAX_STRIPE_LINE_ITEMS, MIN_STRIPE_AMOUNT, roomLineItems, startDossierCheckout } from "@/lib/checkout-lines";
 import { resolveVia } from "@/lib/network";
 import { formatShare, parseShare } from "@/lib/network-geo";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { amountBucket, browserDistinctId, captureServer } from "@/lib/analytics";
 import { dossierPublicSchema, safeParseFormData } from "@/lib/validation";
-
-/** Montant minimum d'un paiement Stripe en euros. */
-const MIN_STRIPE_AMOUNT = 0.5;
 
 /** Une chambre et sa répartition, telle que le formulaire l'affiche. */
 export type PlannedRoom = { roomId: string; adults: number; minors: number };
@@ -45,8 +38,6 @@ export type DossierBookingState = {
   /** Nouvelle combinaison proposée quand une chambre n'est plus libre. */
   suggestion?: PlannedRoom[];
 } | null;
-
-const formatDate = (d: Date) => d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" });
 
 /**
  * Server action publique : réserver plusieurs chambres en une fois (Dossier, ADR-0012).
@@ -187,39 +178,8 @@ export async function createDossierPublic(
   }
   const { dossierId, admitted, total } = created;
 
-  const [tenant] = await db
-    .select({ name: tenants.name, stripeAccountId: tenants.stripeAccountId })
-    .from(tenants)
-    .where(eq(tenants.id, tenantId))
-    .limit(1);
-
-  const origin = headersList.get("origin") ?? headersList.get("x-forwarded-proto") + "://" + headersList.get("host");
-  const distinctId = await browserDistinctId();
   const nights = admitted[0].admission.breakdown.nights.length;
   const stayLabel = `${nights} nuit${nights > 1 ? "s" : ""}`;
-  const dates = `${formatDate(checkIn)} → ${formatDate(checkOut)} · ${tenant?.name ?? ""}`;
-
-  let lineItems = admitted.flatMap(({ plan: p, admission: a }) =>
-    roomLineItems({
-      name: `${a.room.name} — ${stayLabel}`,
-      description: `${dates} · ${p.guests} pers.`,
-      accommodation: a.breakdown.totalPrice,
-      lines: a.lines,
-      prefix: a.room.name,
-    }),
-  );
-  // Au-delà de la limite Stripe : une ligne par chambre, options comprises (le total reste exact).
-  if (lineItems.length > MAX_STRIPE_LINE_ITEMS) {
-    lineItems = admitted.map(({ plan: p, admission: a }) => ({
-      price_data: {
-        currency: "eur",
-        unit_amount: Math.round(a.total * 100),
-        product_data: { name: `${a.room.name} — ${stayLabel}, options comprises`, description: `${dates} · ${p.guests} pers.` },
-      },
-      quantity: 1,
-    }));
-  }
-
   const back = new URLSearchParams({
     checkIn: data.checkIn,
     checkOut: data.checkOut,
@@ -228,36 +188,41 @@ export async function createDossierPublic(
     rooms: plan.map((p) => p.roomId).join(","),
     cancelled: "true",
   });
-  const sessionParams: Stripe.Checkout.SessionCreateParams = {
-    mode: "payment",
-    payment_method_types: ["card"],
-    customer_email: guest.guestEmail,
-    line_items: lineItems,
-    metadata: { dossierId, tenantId, ...(distinctId && { posthogDistinctId: distinctId }) },
-    success_url: `${origin}/reserver/confirmation?session_id={CHECKOUT_SESSION_ID}${shareQuery}`,
-    cancel_url: `${origin}/reserver/chambres?${back}`,
-    expires_at: Math.floor(Date.now() / 1000) + CHECKOUT_TTL_MINUTES * 60,
-  };
 
-  const checkout = await openCheckoutOrRollback(tenantId, dossierId, tenant?.stripeAccountId, sessionParams);
-  if (!checkout.session) return { error: checkout.error, values };
-  const session = checkout.session;
-
-  await db.insert(payments).values({
+  const res = await startDossierCheckout({
     tenantId,
     dossierId,
-    stripeSessionId: session.id,
-    amount: total.toFixed(2),
-    currency: "eur",
-    status: "pending",
+    total,
+    guestEmail: guest.guestEmail,
+    checkIn,
+    checkOut,
+    successQuery: shareQuery,
+    cancelPath: `/reserver/chambres?${back}`,
+    analytics: { nights, rooms: admitted.length },
+    lineItems: ({ dates }) => {
+      const items = admitted.flatMap(({ plan: p, admission: a }) =>
+        roomLineItems({
+          name: `${a.room.name} — ${stayLabel}`,
+          description: `${dates} · ${p.guests} pers.`,
+          accommodation: a.breakdown.totalPrice,
+          lines: a.lines,
+          prefix: a.room.name,
+        }),
+      );
+      if (items.length <= MAX_STRIPE_LINE_ITEMS) return items;
+      // Au-delà de la limite Stripe : une ligne par chambre, options comprises (le total reste exact).
+      return admitted.map(({ plan: p, admission: a }) => ({
+        price_data: {
+          currency: "eur",
+          unit_amount: Math.round(a.total * 100),
+          product_data: { name: `${a.room.name} — ${stayLabel}, options comprises`, description: `${dates} · ${p.guests} pers.` },
+        },
+        quantity: 1,
+      }));
+    },
   });
-
-  captureServer(
-    "booking_submitted",
-    { surface: "tenant_site", tenant_id: tenantId, nights, rooms: admitted.length, amount_bucket: amountBucket(total) },
-    distinctId,
-  );
-  redirect(session.url!);
+  if ("error" in res) return { error: res.error, values };
+  redirect(res.url);
 }
 
 /** Une ou plusieurs chambres ne sont plus libres : on le dit et on propose une autre combinaison. */

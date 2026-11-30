@@ -300,7 +300,7 @@ export const REFUND_REASON_MAX = 500;
 /** Ce qu'on peut rembourser sur le Dossier du tenant, ou pourquoi on ne peut pas (message prêt à afficher). */
 async function refundablePayment(conn: Conn, tenantId: string, dossierId: string) {
   const [payment] = await conn
-    .select({ id: payments.id, status: payments.status, amount: payments.amount, stripePaymentId: payments.stripePaymentId })
+    .select({ id: payments.id, status: payments.status, amount: payments.amount, stripePaymentId: payments.stripePaymentId, stripeAccountId: payments.stripeAccountId })
     .from(payments)
     .where(and(eq(payments.dossierId, dossierId), eq(payments.tenantId, tenantId)))
     .orderBy(desc(payments.createdAt))
@@ -414,7 +414,9 @@ export async function refundDossierPayment(
 
     const demo = await isDemoTenant(tenantId);
     const [tenant] = await tx.select({ stripeAccountId: tenants.stripeAccountId }).from(tenants).where(eq(tenants.id, tenantId));
-    if (!demo && !tenant?.stripeAccountId) {
+    // Compte du paiement (pas le compte actuel du tenant, qui change après reconnexion) ; repli : compte actuel.
+    const account = payment.stripeAccountId ?? tenant?.stripeAccountId;
+    if (!demo && !account) {
       throw new DossierActionError("Votre compte Stripe n'est plus connecté : reconnectez-le dans Paramètres pour rembourser.");
     }
 
@@ -426,7 +428,7 @@ export async function refundDossierPayment(
           amount: input.amountCents,
           metadata: { dossierId, tenantId, ...(bookingId ? { bookingId } : {}) },
         },
-        { idempotencyKey, ...(demo ? {} : { stripeAccount: tenant!.stripeAccountId! }) },
+        { idempotencyKey, ...(demo ? {} : { stripeAccount: account! }) },
       );
     } catch (e) {
       throw stripeRefundError(e);
