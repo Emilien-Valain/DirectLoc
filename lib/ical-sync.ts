@@ -35,6 +35,28 @@ async function assertPublicHost(url: string) {
 }
 
 const MAX_REDIRECTS = 3;
+// Un flux Airbnb/Booking fait quelques Ko : au-delà, c'est un abus (l'admin démo est public) et on coupe.
+const MAX_ICS_BYTES = 2 * 1024 * 1024;
+// Une requête d'upsert par événement, et notInArray plafonne à 65 535 paramètres Postgres.
+const MAX_ICS_EVENTS = 5000;
+
+/** Corps texte, au plus `max` octets : au-delà, la connexion est coupée et une erreur levée. */
+async function readCapped(res: Response, max: number, controller: AbortController): Promise<string> {
+  const len = Number(res.headers.get("content-length"));
+  if (len > max) { controller.abort(); throw new Error("Calendrier trop gros"); }
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) { controller.abort(); throw new Error("Calendrier trop gros"); }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString("utf-8");
+}
 
 /**
  * Synchronise une source iCal : fetch l'URL, parse les événements,
@@ -69,7 +91,7 @@ async function syncSource(source: {
       if (!/^https?:$/.test(new URL(url).protocol)) throw new Error("Redirection non HTTP refusée");
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    icsText = await res.text();
+    icsText = await readCapped(res, MAX_ICS_BYTES, controller);
   } finally {
     clearTimeout(timeout);
   }
@@ -86,6 +108,8 @@ async function syncSource(source: {
   for (const e of Object.values(events)) {
     if (e && e.type === "VEVENT") vevents.push(e as import("node-ical").VEvent);
   }
+
+  if (vevents.length > MAX_ICS_EVENTS) throw new Error("Calendrier trop gros");
 
   /** Extrait la valeur string d'un ParameterValue node-ical */
   function paramStr(val: unknown): string {
@@ -153,6 +177,7 @@ function icalErrorCategory(err: unknown): string {
   if (err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError")) return "timeout";
   if (/^HTTP \d+/.test(msg)) return "http_error";
   if (/VCALENDAR/.test(msg)) return "not_ical";
+  if (/trop gros/i.test(msg)) return "too_large";
   if (/interne refusé|redirection/i.test(msg)) return "blocked_url";
   if (err instanceof TypeError) return "network";
   return "other";

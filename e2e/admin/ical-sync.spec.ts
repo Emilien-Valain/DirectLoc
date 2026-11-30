@@ -40,7 +40,9 @@ const HTML = "<!DOCTYPE html><html><body><h1>Maintenance</h1></body></html>";
 const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL! });
 const db = drizzle(pool);
 let body = ICS;
+let custom: ((res: http.ServerResponse) => void) | null = null;
 const server = http.createServer((_req, res) => {
+  if (custom) return custom(res);
   res.writeHead(200, { "Content-Type": body === ICS ? "text/calendar" : "text/html" });
   res.end(body);
 });
@@ -83,4 +85,83 @@ test("iCal : une réponse HTML en 200 n'efface pas les blocs déjà importés", 
   expect(second.ok()).toBeTruthy();
   expect((await second.json()).errors).toBe((await first.json()).errors + 1);
   expect(await blocks()).toHaveLength(1);
+});
+
+// Audit 2026-11/01 : plafonds de taille (2 Mo) et d'événements (5 000), blocs existants conservés.
+test.describe("iCal : flux démesurés refusés sans rien effacer", () => {
+  test.describe.configure({ mode: "serial" });
+  const blocks = () => db.select().from(icalBlocks).where(eq(icalBlocks.sourceId, sourceId));
+  const vevent = (i: number) =>
+    `BEGIN:VEVENT\r\nUID:big-${i}\r\nDTSTART;VALUE=DATE:20320101\r\nDTEND;VALUE=DATE:20320102\r\nEND:VEVENT\r\n`;
+
+  test.beforeEach(async ({ page }) => {
+    custom = null;
+    body = ICS;
+    const r = await page.request.post("/api/admin/ical-sync");
+    expect(r.ok()).toBeTruthy();
+    expect((await blocks()).map((b) => b.uid)).toEqual(["html-guard-test"]);
+  });
+  test.afterEach(() => {
+    custom = null;
+    body = ICS;
+  });
+
+  async function expectRefused(page: import("@playwright/test").Page) {
+    const res = await page.request.post("/api/admin/ical-sync");
+    expect(res.ok()).toBeTruthy();
+    expect((await res.json()).errors).toBeGreaterThanOrEqual(1);
+    expect((await blocks()).map((b) => b.uid)).toEqual(["html-guard-test"]);
+  }
+
+  test("flux de 3 Mo : refusé, bloc existant conservé", async ({ page }) => {
+    body = "BEGIN:VCALENDAR\r\n" + "X-PAD:" + "a".repeat(70) + "\r\n".repeat(1) +
+      ("X-PAD:" + "a".repeat(70) + "\r\n").repeat(45_000) + vevent(1) + "END:VCALENDAR\r\n";
+    expect(body.length).toBeGreaterThan(3 * 1024 * 1024);
+    await expectRefused(page);
+  });
+
+  test("5 001 événements : refusé, aucun nouveau bloc", async ({ page }) => {
+    body = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" +
+      Array.from({ length: 5001 }, (_, i) => vevent(i)).join("") + "END:VCALENDAR\r\n";
+    expect(body.length).toBeLessThan(2 * 1024 * 1024);
+    await expectRefused(page);
+  });
+
+  test("flux chunked sans content-length, sans fin : coupé en moins de 10 s", async ({ page }) => {
+    custom = (res) => {
+      res.writeHead(200, { "Content-Type": "text/calendar" });
+      res.write("BEGIN:VCALENDAR\r\n");
+      const chunk = "X-PAD:" + "a".repeat(1000) + "\r\n";
+      const timer = setInterval(() => {
+        if (res.destroyed) return clearInterval(timer);
+        res.write(chunk.repeat(100));
+      }, 5);
+      res.on("close", () => clearInterval(timer));
+    };
+    const t0 = Date.now();
+    await expectRefused(page);
+    expect(Date.now() - t0).toBeLessThan(10_000);
+  });
+});
+
+// Audit 2026-11/05 : un sourceId malformé ou inconnu ne produit pas de 500 et ne change rien.
+test("iCal : sourceId malformé ou inconnu → ni erreur, ni suppression, ni modification", async ({ page }) => {
+  await page.goto("/admin/parametres?tab=calendriers");
+  await page.waitForLoadState("networkidle"); // hydratation terminée avant de bricoler le champ
+  const card = page.getByTestId(`ical-source-${sourceId}`);
+  await expect(card).toBeVisible();
+  const toggle = card.locator("form", { has: page.locator('input[name="sourceId"]') });
+  const before = (await db.select().from(icalSources).where(eq(icalSources.id, sourceId)))[0];
+
+  for (const bad of ["pas-un-uuid", "00000000-0000-4000-8000-000000000000"]) {
+    await toggle.locator('input[name="sourceId"]').evaluate((el, v) => ((el as HTMLInputElement).value = v), bad);
+    await Promise.all([
+      page.waitForResponse((r) => r.request().method() === "POST" && r.url().includes("/admin/parametres")),
+      toggle.locator('button[type="submit"]').click(),
+    ]);
+    await expect(page.getByText(/Cette page n.a pas pu s.afficher/)).toHaveCount(0);
+    await expect(page.getByTestId(`ical-source-${sourceId}`)).toBeVisible();
+  }
+  const after = (await db.select().from(icalSources).where(eq(icalSources.id, sourceId)))[0];
+  expect(after.active).toBe(before.active);
 });

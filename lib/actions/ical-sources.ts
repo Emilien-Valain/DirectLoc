@@ -6,10 +6,12 @@ import { cookies } from "next/headers";
 import { requireSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { icalBlocks, icalSources, rooms } from "@/db/schema";
-import { icalSourceSchema, safeParseFormData, type FormResult } from "@/lib/validation";
+import { icalSourceSchema, isUuid, safeParseFormData, type FormResult } from "@/lib/validation";
+import { isDemoTenant } from "@/lib/demo";
 
 export async function addIcalSource(formData: FormData): Promise<FormResult> {
   const { tenantId } = await requireSession();
+  if (await isDemoTenant(tenantId)) return { error: "Désactivé en démo", fieldErrors: {} };
 
   const parsed = safeParseFormData(icalSourceSchema, formData);
   if ("error" in parsed) return parsed;
@@ -39,11 +41,8 @@ export async function addIcalSource(formData: FormData): Promise<FormResult> {
 export async function deleteIcalSource(formData: FormData) {
   const { tenantId } = await requireSession();
 
-  const sourceId = formData.get("sourceId") as string;
-
-  if (!sourceId) {
-    throw new Error("ID de source manquant");
-  }
+  const sourceId = formData.get("sourceId");
+  if (typeof sourceId !== "string" || !isUuid(sourceId)) return;
 
   // Les blocs importés référencent la source (FK sans cascade) : on les retire avec elle.
   await db.transaction(async (tx) => {
@@ -62,12 +61,9 @@ export async function deleteIcalSource(formData: FormData) {
 export async function toggleIcalSource(formData: FormData) {
   const { tenantId } = await requireSession();
 
-  const sourceId = formData.get("sourceId") as string;
+  const sourceId = formData.get("sourceId");
   const active = formData.get("active") === "true";
-
-  if (!sourceId) {
-    throw new Error("ID de source manquant");
-  }
+  if (typeof sourceId !== "string" || !isUuid(sourceId)) return;
 
   await db
     .update(icalSources)

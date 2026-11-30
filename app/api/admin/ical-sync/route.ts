@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/session";
 import { syncIcalSources } from "@/lib/ical-sync";
+import { isDemoTenant } from "@/lib/demo";
 
 /**
  * POST /api/admin/ical-sync
@@ -9,6 +10,9 @@ import { syncIcalSources } from "@/lib/ical-sync";
  */
 export async function POST() {
   const { tenantId } = await requireSession();
+  if (await isDemoTenant(tenantId)) {
+    return NextResponse.json({ error: "Désactivé en démo" }, { status: 403 });
+  }
 
   try {
     const results = await syncIcalSources(tenantId);

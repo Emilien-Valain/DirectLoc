@@ -128,6 +128,23 @@ test.describe("Démo — refus serveur", () => {
     await page.context().close();
   });
 
+  test("iCal : synchro → 403, ajout d'une source refusé « Désactivé en démo », rien en base", async ({ browser }) => {
+    const page = await demoAdmin(browser);
+    const count = async () =>
+      Number((await pool.query("SELECT count(*) FROM ical_sources WHERE tenant_id = $1", [demoTenantId])).rows[0].count);
+    const before = await count();
+    expect((await page.request.post(`${DEMO}/api/admin/ical-sync`)).status()).toBe(403);
+
+    await page.goto(`${DEMO}/admin/parametres?tab=calendriers`);
+    await page.getByRole("button", { name: "Ajouter", exact: true }).click();
+    await page.fill("#ical-name", "Source pirate");
+    await page.fill("#ical-url", "https://attaquant.example/big.ics");
+    await page.getByRole("button", { name: "Ajouter le calendrier" }).click();
+    await expect(page.getByText("Désactivé en démo").first()).toBeVisible();
+    expect(await count()).toBe(before);
+    await page.context().close();
+  });
+
   test("réservation payée : confirmée, payment paid, aucun email (client ni admin)", async ({ request }) => {
     const sessionId = `cs_test_demo_${Date.now()}`;
     const dossierId = await insertDossier(pool, demoTenantId);
@@ -250,5 +267,10 @@ test.describe("Tenant normal — rien n'est bloqué", () => {
     // Sans fichier : refus de validation (400), pas le garde démo.
     const res = await page.request.post("/api/admin/hero-photo", { multipart: { other: "x" } });
     expect(res.status()).toBe(400);
+  });
+
+  test("iCal : la synchro n'est pas bloquée par le garde démo", async ({ page }) => {
+    const res = await page.request.post("/api/admin/ical-sync");
+    expect(res.status()).toBe(200);
   });
 });
