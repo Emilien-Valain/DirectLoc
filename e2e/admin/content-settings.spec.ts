@@ -9,19 +9,8 @@ import { resetTenantContentSeed } from "../helpers/seed-tenant-config";
  * publiques (homepage). Inclut happy path, cas limites, sécurité.
  */
 
-const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.maresa";
-const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD ?? "password";
-
 // Marqueur unique pour éviter les collisions entre runs successifs
 const RUN_ID = `R${Date.now().toString(36).slice(-6)}`;
-
-async function loginAsAdmin(page: Page) {
-  await page.goto("/login");
-  await page.fill('[name="email"]', ADMIN_EMAIL);
-  await page.fill('[name="password"]', ADMIN_PASSWORD);
-  await page.click('[type="submit"]');
-  await page.waitForURL(/\/admin/);
-}
 
 /**
  * Vide la section « Chiffres clés ». Le global setup en seed 4 (= MAX_STATS),
@@ -39,9 +28,7 @@ async function clearAllStats(page: Page) {
 }
 
 test.describe("Admin — Paramètres contenu", () => {
-  test.beforeEach(async ({ page }) => {
-    await loginAsAdmin(page);
-  });
+  // Session : storageState du projet admin (pas de reconnexion avant chaque test).
 
   // Cette suite modifie textes + storyStats. On restaure l'état seedé pour ne
   // pas casser les tests publics qui dépendent des valeurs canoniques
@@ -52,100 +39,40 @@ test.describe("Admin — Paramètres contenu", () => {
 
   // ─── Happy path ─────────────────────────────────────────────────────────────
 
-  test("l'onglet Contenu est visible et accessible", async ({ page }) => {
+  test("hero (titre de 200 caractères), « Notre histoire » et footer : enregistrés, gardés au rechargement, affichés sur l'accueil", async ({ page }) => {
+    const heroTitle = `Titre Hero ${RUN_ID} ` + "x".repeat(180);
+    const storyEyebrow = `Eyebrow ${RUN_ID}`;
+    const storyTitle = `Notre Histoire ${RUN_ID}`;
+    const storyText = `Une histoire unique racontée pour le run ${RUN_ID}.`;
+    const tagline = `L'art de recevoir ${RUN_ID}.`;
+
     await page.goto("/admin/parametres?tab=content");
     await expect(
       page.getByRole("heading", { name: "Textes de la page d'accueil", level: 2 }),
     ).toBeVisible();
-    await expect(page.locator('[name="heroEyebrow"]')).toBeVisible();
-    await expect(page.locator('[name="heroTitle"]')).toBeVisible();
-    await expect(page.locator('[name="heroSubtitle"]')).toBeVisible();
-    await expect(page.locator('[name="storyTitle"]')).toBeVisible();
-    await expect(page.locator('[name="footerTagline"]')).toBeVisible();
-  });
-
-  test("modifier le titre du hero le persiste et l'affiche sur la homepage", async ({ page }) => {
-    const heroTitle = `Titre Hero ${RUN_ID}`;
-
-    await page.goto("/admin/parametres?tab=content");
     await page.waitForLoadState("networkidle");
 
     await page.locator('[name="heroTitle"]').fill(heroTitle);
+    await page.locator('[name="storyEyebrow"]').fill(storyEyebrow);
+    await page.locator('[name="storyTitle"]').fill(storyTitle);
+    await page.locator('[name="storyText"]').fill(storyText);
+    await page.locator('[name="footerTagline"]').fill(tagline);
     await page.getByRole("button", { name: "Enregistrer les textes" }).click();
-
     await expect(page.getByText("Contenu mis à jour")).toBeVisible({ timeout: 10000 });
 
     // Persistance après reload
     await page.reload();
     await page.waitForLoadState("networkidle");
     await expect(page.locator('[name="heroTitle"]')).toHaveValue(heroTitle);
+    await expect(page.locator('[name="storyTitle"]')).toHaveValue(storyTitle);
+    await expect(page.locator('[name="footerTagline"]')).toHaveValue(tagline);
 
     // Visible sur la homepage
     await page.goto("/");
-    await expect(
-      page.getByRole("heading", { name: heroTitle, level: 1 }),
-    ).toBeVisible();
-  });
-
-  test("modifier les textes du bloc 'Notre histoire' les affiche sur la homepage", async ({ page }) => {
-    const storyEyebrow = `Eyebrow ${RUN_ID}`;
-    const storyTitle = `Notre Histoire ${RUN_ID}`;
-    const storyText = `Une histoire unique racontée pour le run ${RUN_ID}.`;
-
-    await page.goto("/admin/parametres?tab=content");
-    await page.waitForLoadState("networkidle");
-
-    await page.locator('[name="storyEyebrow"]').fill(storyEyebrow);
-    await page.locator('[name="storyTitle"]').fill(storyTitle);
-    await page.locator('[name="storyText"]').fill(storyText);
-
-    await page.getByRole("button", { name: "Enregistrer les textes" }).click();
-    await expect(page.getByText("Contenu mis à jour")).toBeVisible({ timeout: 10000 });
-
-    await page.goto("/");
+    await expect(page.getByRole("heading", { name: heroTitle, level: 1 })).toBeVisible();
     await expect(page.getByText(storyEyebrow)).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: storyTitle, level: 2 }),
-    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: storyTitle, level: 2 })).toBeVisible();
     await expect(page.getByText(storyText)).toBeVisible();
-  });
-
-  test("ajouter un chiffre clé l'affiche sur la homepage", async ({ page }) => {
-    const statValue = "42";
-    const statLabel = `Chambres ${RUN_ID}`;
-
-    await page.goto("/admin/parametres?tab=content");
-    await page.waitForLoadState("networkidle");
-
-    // Au moins un story texte pour que la section s'affiche
-    await page.locator('[name="storyTitle"]').fill(`Histoire ${RUN_ID}`);
-
-    // Le global setup seed déjà 4 stats (= max) — il faut libérer un slot
-    await clearAllStats(page);
-
-    await page.getByRole("button", { name: "+ Ajouter un chiffre" }).click();
-    await page.getByLabel("Valeur du chiffre 1").fill(statValue);
-    await page.getByLabel("Libellé du chiffre 1").fill(statLabel);
-
-    await page.getByRole("button", { name: "Enregistrer les textes" }).click();
-    await expect(page.getByText("Contenu mis à jour")).toBeVisible({ timeout: 10000 });
-
-    await page.goto("/");
-    await expect(page.getByText(statValue, { exact: true })).toBeVisible();
-    await expect(page.getByText(statLabel)).toBeVisible();
-  });
-
-  test("modifier le tagline du footer l'affiche en bas de page", async ({ page }) => {
-    const tagline = `L'art de recevoir ${RUN_ID}.`;
-
-    await page.goto("/admin/parametres?tab=content");
-    await page.waitForLoadState("networkidle");
-
-    await page.locator('[name="footerTagline"]').fill(tagline);
-    await page.getByRole("button", { name: "Enregistrer les textes" }).click();
-    await expect(page.getByText("Contenu mis à jour")).toBeVisible({ timeout: 10000 });
-
-    await page.goto("/");
     await expect(page.locator("footer").getByText(tagline)).toBeVisible();
   });
 
@@ -177,18 +104,7 @@ test.describe("Admin — Paramètres contenu", () => {
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 
-  test("un titre très long (200 caractères) est accepté", async ({ page }) => {
-    const longTitle = `Titre ${RUN_ID} ` + "x".repeat(180);
-
-    await page.goto("/admin/parametres?tab=content");
-    await page.waitForLoadState("networkidle");
-
-    await page.locator('[name="heroTitle"]').fill(longTitle);
-    await page.getByRole("button", { name: "Enregistrer les textes" }).click();
-    await expect(page.getByText("Contenu mis à jour")).toBeVisible({ timeout: 10000 });
-  });
-
-  test("supprimer une stat existante la retire de la homepage", async ({ page }) => {
+  test("ajouter un chiffre clé l'affiche sur la homepage, le supprimer l'en retire", async ({ page }) => {
     const statLabel = `Temp ${RUN_ID}`;
 
     await page.goto("/admin/parametres?tab=content");
@@ -201,13 +117,14 @@ test.describe("Admin — Paramètres contenu", () => {
     await clearAllStats(page);
 
     await page.getByRole("button", { name: "+ Ajouter un chiffre" }).click();
-    await page.getByLabel("Valeur du chiffre 1").fill("7");
+    await page.getByLabel("Valeur du chiffre 1").fill("42");
     await page.getByLabel("Libellé du chiffre 1").fill(statLabel);
 
     await page.getByRole("button", { name: "Enregistrer les textes" }).click();
     await expect(page.getByText("Contenu mis à jour")).toBeVisible({ timeout: 10000 });
 
     await page.goto("/");
+    await expect(page.getByText("42", { exact: true })).toBeVisible();
     await expect(page.getByText(statLabel)).toBeVisible();
 
     // Suppression
@@ -226,28 +143,33 @@ test.describe("Admin — Paramètres contenu", () => {
   test("XSS dans le titre du hero → script échappé, pas de dialog", async ({ page }) => {
     const xss = `<script>alert("xss-${RUN_ID}")</script>`;
 
-    page.on("dialog", () => {
-      throw new Error("Dialog XSS déclenché — le contenu n'est pas échappé");
+    let fired = false;
+    page.on("dialog", async (dialog) => {
+      fired = true;
+      await dialog.dismiss();
     });
 
-    await page.goto("/admin/parametres?tab=content");
-    await page.waitForLoadState("networkidle");
+    try {
+      await page.goto("/admin/parametres?tab=content");
+      await page.waitForLoadState("networkidle");
 
-    await page.locator('[name="heroTitle"]').fill(xss);
-    await page.getByRole("button", { name: "Enregistrer les textes" }).click();
-    await expect(page.getByText("Contenu mis à jour")).toBeVisible({ timeout: 10000 });
+      await page.locator('[name="heroTitle"]').fill(xss);
+      await page.getByRole("button", { name: "Enregistrer les textes" }).click();
+      await expect(page.getByText("Contenu mis à jour")).toBeVisible({ timeout: 10000 });
 
-    await page.goto("/");
-    // Le texte doit apparaître échappé (sans déclencher de dialog)
-    await expect(page.getByRole("heading", { level: 1, name: xss })).toBeVisible();
-    await page.waitForTimeout(500);
-
-    // Nettoyage : restaurer un titre neutre pour ne pas polluer les autres tests
-    await page.goto("/admin/parametres?tab=content");
-    await page.waitForLoadState("networkidle");
-    await page.locator('[name="heroTitle"]').fill("");
-    await page.getByRole("button", { name: "Enregistrer les textes" }).click();
-    await expect(page.getByText("Contenu mis à jour")).toBeVisible({ timeout: 10000 });
+      await page.goto("/");
+      // Le texte doit apparaître échappé (nœud texte, pas une balise exécutée)
+      await expect(page.getByRole("heading", { level: 1, name: xss })).toBeVisible();
+      await expect(page.locator("script", { hasText: `xss-${RUN_ID}` })).toHaveCount(0);
+      expect(fired).toBe(false);
+    } finally {
+      // Restaurer un titre neutre pour ne pas polluer les autres tests, même en cas d'échec
+      await page.goto("/admin/parametres?tab=content");
+      await page.waitForLoadState("networkidle");
+      await page.locator('[name="heroTitle"]').fill("");
+      await page.getByRole("button", { name: "Enregistrer les textes" }).click();
+      await expect(page.getByText("Contenu mis à jour")).toBeVisible({ timeout: 10000 });
+    }
   });
 
   // Cleanup volontairement omis : chaque test utilise RUN_ID unique, et le
@@ -256,20 +178,9 @@ test.describe("Admin — Paramètres contenu", () => {
   // "supprimer une stat existante…" qui supprime ce qu'il a créé.
 });
 
-// ─── Tests sans authentification (contexte isolé pour éviter le beforeEach) ──
+// ─── Sans session (page /admin/parametres : public/security « Routes admin protégées ») ──
 
 test.describe("Admin — Paramètres contenu (sans session)", () => {
-  test("accès /admin/parametres?tab=content sans session → redirige vers /login", async ({ browser }) => {
-    const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
-    const page = await context.newPage();
-    try {
-      await page.goto("/admin/parametres?tab=content");
-      await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
-    } finally {
-      await context.close();
-    }
-  });
-
   test("DELETE /api/admin/hero-photo sans session → 401/redir login", async ({ browser }) => {
     const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
     try {

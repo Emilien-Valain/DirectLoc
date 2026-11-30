@@ -160,6 +160,9 @@ test.describe("Résolution des règles — précédence partagée (ADR-0009)", (
       const rules = await effectiveRules(page);
       expect(rules.minStay).toBe(3); // chambre gagne sur ce champ
       expect(rules.allowedCheckInDays).toEqual([5, 6]); // hérité du global (plus d'override de bloc)
+      // Les champs non définis restent présents dans la réponse (lus par le parcours public).
+      expect(rules).toHaveProperty("maxStay");
+      expect(rules).toHaveProperty("allowedCheckOutDays");
     } finally {
       await deleteBookingRule(global);
       await deleteBookingRule(room);

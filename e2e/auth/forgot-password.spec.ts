@@ -118,15 +118,24 @@ test.describe("Auth — Mot de passe oublié", () => {
   // ─── Sécurité ──────────────────────────────────────────────────────────────
 
   test("XSS dans le champ email de forgot-password → pas d'exécution de script", async ({ page }) => {
-    await page.goto("/forgot-password");
-    await page.fill('[name="email"]', '<script>alert(1)</script>@test.com');
-    await page.click('[type="submit"]');
-    // Pas de dialog JavaScript
-    page.on("dialog", () => {
-      throw new Error("Dialog XSS détecté !");
+    let fired = false;
+    page.on("dialog", async (dialog) => {
+      fired = true;
+      await dialog.dismiss();
     });
-    // Attendre un peu pour vérifier qu'aucun dialog n'apparaît
-    await page.waitForTimeout(1000);
+    const payload = "<script>alert(1)</script>@test.com";
+
+    await page.goto("/forgot-password");
+    await page.fill('[name="email"]', payload);
+    await page.click('[type="submit"]');
+
+    // Signal positif : soit l'adresse est réaffichée (succès), soit le message d'erreur du serveur.
+    // Dans les deux cas le texte est rendu échappé (nœud texte), jamais interprété comme HTML.
+    await expect(
+      page.locator("strong", { hasText: payload }).or(page.locator("p[role='alert']")),
+    ).toBeVisible({ timeout: 10000 });
+    await expect(page.locator("script", { hasText: "alert(1)" })).toHaveCount(0);
+    expect(fired).toBe(false);
   });
 
   test("message de succès login après reset", async ({ page }) => {

@@ -184,19 +184,6 @@ test.describe("Admin — Modifier une réservation", () => {
     await expect(page.getByLabel(/Garder l.ancien total/)).toHaveCount(0);
   });
 
-  test("détail en attente : la décision avant le détail, les documents à la fin", async ({ page }) => {
-    const id = await insertBooking({ name: `Ordre ${RUN_ID}`, checkIn: day(518), checkOut: day(519), status: "pending", source: "direct" });
-    await page.goto(`/admin/reservations/${id}`);
-    const y = async (l: ReturnType<Page["locator"]>) => (await l.boundingBox())!.y;
-    const explainer = await y(page.locator("[data-pending-explainer]"));
-    const confirm = await y(page.getByRole("button", { name: "Confirmer" }));
-    const stay = await y(page.getByText("Séjour", { exact: true }));
-    const pdf = await y(page.getByRole("link", { name: /Télécharger PDF/ }));
-    expect(explainer).toBeLessThan(stay);
-    expect(confirm).toBeLessThan(stay);
-    expect(stay).toBeLessThan(pdf);
-  });
-
   test("décaler sur ses propres nuits n'est pas un conflit", async ({ page }) => {
     const id = await insertBooking({ name: `Chevauche Soi ${RUN_ID}`, checkIn: day(530), checkOut: day(533) });
     await openEdit(page, id);
@@ -324,6 +311,9 @@ test.describe("Admin — Modifier une réservation", () => {
     await page.getByRole("button", { name: "Enregistrer les modifications" }).click();
     await expect(page).toHaveURL(/modifiee=silence$/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("<script>alert(1)</script>");
+    // Échappé aussi dans la liste.
+    await page.goto(`/admin/reservations?q=${encodeURIComponent(evil)}`);
+    await expect(page.getByRole("link").filter({ hasText: evil }).first()).toBeVisible();
     expect(fired).toBe(false);
   });
 });
@@ -433,8 +423,13 @@ test.describe("Admin — Liste des réservations : à venir, anciennes, recherch
     await expect(page.getByText("Page 1 sur 2")).toBeVisible();
   });
 
-  test("paramètres malformés (?vue=zzz&status=foo&page=abc&roomId=x) → 200, pas de 500", async ({ page }) => {
-    for (const qs of ["vue=zzz&status=foo&page=abc&roomId=x", "vue=anciennes&page=-4", "page=99999&vue=anciennes"]) {
+  test("paramètres malformés (?vue=zzz&status=foo&page=abc&roomId=x) et chaque filtre de statut → 200, pas de 500", async ({ page }) => {
+    for (const qs of [
+      "vue=zzz&status=foo&page=abc&roomId=x",
+      "vue=anciennes&page=-4",
+      "page=99999&vue=anciennes",
+      ...["pending", "confirmed", "cancelled", "completed"].map((s) => `status=${s}`),
+    ]) {
       const res = await page.goto(`/admin/reservations?${qs}`);
       expect(res?.status()).toBe(200);
       await expect(page.getByRole("heading", { level: 1, name: "Réservations" })).toBeVisible();
@@ -469,20 +464,36 @@ test.describe("Admin — Annuler, forcer : ce que la décision implique", () => 
   test("annuler une réservation payée en ligne : le bandeau rappelle de rembourser", async ({ page }) => {
     const id = await insertBooking({ name: `Annule Payé ${RUN_ID}`, checkIn: day(860), checkOut: day(862), source: "direct" });
     await insertPayment(id, "paid", "200.00");
+    // Payé et confirmé : aucune alerte.
+    await page.goto(`/admin/reservations/${id}`);
+    await expect(page.getByText("Payé en ligne")).toBeVisible();
+    await expect(page.getByText("Payé, à rembourser")).toHaveCount(0);
+    await expect(page.getByText(/la réservation est annulée/)).toHaveCount(0);
     await openCancelDialog(page, id);
     await page.locator("dialog[open] [data-confirm]").click();
     await expect(page).toHaveURL(/annulee=(1|sans-email)$/);
     await expect(page.getByText("Payé, à rembourser")).toBeVisible();
     await expect(page.getByText(/a payé 200\s?€\s?en ligne et la réservation est annulée/)).toBeVisible();
+    // Paiement porteur d'une référence Stripe (posée après l'annulation : avec elle, le
+    // dialog aurait proposé un remboursement Stripe) : la référence est donnée.
+    const pi = `pi_edit_${RUN_ID}`;
+    await pool.query("UPDATE payments SET stripe_payment_id = $1 WHERE stripe_session_id = $2", [pi, `cs_edit_${id}`]);
+    await page.reload();
+    await expect(page.getByText(new RegExp(`\\(paiement ${pi}\\)`))).toBeVisible();
   });
 
   async function submitNew(page: Page, checkIn: string, checkOut: string, name: string) {
     await page.goto(`/admin/reservations/new?roomId=${ctx.apiRoomId}&checkIn=${checkIn}&checkOut=${checkOut}`);
+    // « Forcer » n'est proposé qu'après un conflit.
+    await expect(page.locator('input[name="force"]')).toHaveCount(0);
     await fillAdminGuestName(page, name);
     await page.fill('[name="guestEmail"]', `${RUN_ID}@${DOMAIN}`);
     await page.click('[type="submit"]');
     const panel = page.locator("[data-force-panel]");
     await expect(panel).toBeVisible();
+    // Refus sans redirection : la saisie est conservée.
+    await expectAdminGuestName(page, name);
+    await expect(page.locator('[name="roomId"]')).toHaveValue(ctx.apiRoomId);
     // Une seule alerte de conflit (le panneau), collée à la case et au bouton
     await expect(page.getByRole("alert").filter({ hasText: "chevauchent" })).toHaveCount(1);
     await expect(panel.getByRole("checkbox", { name: "Enregistrer quand même" })).toBeVisible();

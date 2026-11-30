@@ -33,13 +33,15 @@ test.describe("Vitrine — pages légales", () => {
   });
 
   test("le pied de page de l'accueil mène aux deux pages", async ({ page }) => {
-    await page.goto(`${VITRINE}/`);
+    // En dev, la 1re visite peut déclencher un rechargement de l'accueil qui
+    // annule le clic : on attend que la page soit au repos avant de cliquer.
+    await page.goto(`${VITRINE}/`, { waitUntil: "networkidle" });
     const foot = page.locator("footer.alm-back");
     await foot.getByRole("link", { name: "Mentions légales" }).click();
-    await expect(page).toHaveURL(`${VITRINE}/mentions-legales`);
-    await page.goto(`${VITRINE}/`);
+    await expect(page).toHaveURL(`${VITRINE}/mentions-legales`, { timeout: 15_000 });
+    await page.goto(`${VITRINE}/`, { waitUntil: "networkidle" });
     await foot.getByRole("link", { name: "Politique de confidentialité" }).click();
-    await expect(page).toHaveURL(`${VITRINE}/confidentialite`);
+    await expect(page).toHaveURL(`${VITRINE}/confidentialite`, { timeout: 15_000 });
   });
 
   test("sous chaque formulaire de rappel : « uniquement à vous rappeler » + lien confidentialité", async ({ page }) => {

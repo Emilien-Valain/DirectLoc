@@ -310,7 +310,7 @@ test.describe("Documents légaux — site public", () => {
     const { rows } = await pool.query(
       "SELECT id, legal_name, cgv_text, legal_published_at FROM tenants WHERE slug = 'rival-hotel'",
     );
-    test.skip(rows.length === 0, "tenant rival absent");
+    expect(rows, "tenant rival-hotel absent : global-setup n'a pas tourné").toHaveLength(1);
     const rival = rows[0];
     const marker = `RIVAL-CGV-${Date.now()}`;
     await pool.query("UPDATE tenants SET legal_name = $2, cgv_text = $3, legal_published_at = now() WHERE id = $1", [

@@ -40,18 +40,14 @@ test.describe("Admin — icône d'onglet du site", () => {
     await pool.end();
   });
 
-  test("sans icône : le site garde l'icône par défaut", async ({ page }) => {
+  test("sans icône : le site garde l'icône par défaut ; l'admin porte l'icône DirectLoc, pas l'icône neutre", async ({ page }) => {
     await page.goto("/");
     expect((await iconHrefs(page)).some((h) => h?.startsWith("/favicon.ico"))).toBe(true);
-  });
 
-  test("l'admin porte l'icône DirectLoc, pas l'icône neutre des sites d'hôtel", async ({ page }) => {
     await page.goto("/admin");
     const hrefs = await iconHrefs(page);
     expect(hrefs).toContain("/brand/favicon.ico");
     expect(hrefs.some((h) => h?.startsWith("/favicon.ico"))).toBe(false);
-    // Logo de la barre latérale : la maison-almanach, un seul jour réservé.
-    await expect(page.locator('aside svg[aria-hidden="true"] rect[fill="#c41f27"]').first()).toBeAttached();
   });
 
   test("envoyer une icône rectangulaire : recadrée en carré 512 px, affichée dans l'onglet du site, retirable", async ({ page }) => {
@@ -93,7 +89,7 @@ test.describe("Admin — icône d'onglet du site", () => {
     expect((await iconHrefs(page)).some((h) => h?.startsWith("/favicon.ico"))).toBe(true);
   });
 
-  test("refus : SVG, fichier illisible, trop lourd → message, rien d'enregistré", async ({ page }) => {
+  test("refus : SVG, fichier illisible, trop lourd → message (aussi affiché dans l'admin), rien d'enregistré", async ({ page }) => {
     const post = (name: string, mimeType: string, buffer: Buffer) =>
       page.request.post("/api/admin/favicon", { multipart: { favicon: { name, mimeType, buffer } } });
 
@@ -112,13 +108,12 @@ test.describe("Admin — icône d'onglet du site", () => {
     const none = await page.request.post("/api/admin/favicon", { multipart: { autre: "x" } });
     expect(none.status()).toBe(400);
 
-    expect(await storedFavicon()).toBeNull();
-  });
-
-  test("message d'erreur affiché dans l'admin pour un fichier refusé", async ({ page }) => {
+    // Le message est affiché dans l'admin.
     await openSiteTab(page);
     await page.getByTestId("favicon-input").setInputFiles({ name: "faux.png", mimeType: "image/png", buffer: Buffer.from("rien") });
     await expect(page.getByText("Image illisible")).toBeVisible();
+
+    expect(await storedFavicon()).toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 # Site vitrine sur l'apex directloc.app
 
-Status: needs-triage
+Status: resolved — vitrine en place (app/vitrine, e2e/public/vitrine.spec.ts) [triage 2026-11-30]
 
 L'apex n'a pas de tenant → 404. Pour un lancement commercial, une page qui présente l'offre (positionnement : Obsidian `Marketing/DirectionMarketing.md`). À décider : page dans cette app (route quand host = domaine plateforme) ou site séparé.
 

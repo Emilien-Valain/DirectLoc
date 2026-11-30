@@ -8,9 +8,9 @@ import { test, expect, type Page } from "@playwright/test";
  * Couvre :
  *   - upload + suppression de photos (0 à 6, la page d'accueil s'adapte)
  *   - persistance des légendes
- *   - rendu adaptatif sur la homepage (1, 3, 6 photos)
+ *   - rendu adaptatif sur la homepage (0, 1, 2, 6 photos)
  *   - rejet d'un mime non supporté
- *   - isolation : DELETE sans session → 401/302
+ *   - sans session : POST et DELETE → 401/302
  */
 
 const RUN_ID = `R${Date.now().toString(36).slice(-6)}`;
@@ -27,11 +27,11 @@ async function clearAllPhotos(page: Page) {
   // Supprime toutes les vignettes en cliquant sur la croix de chacune
   while (true) {
     const items = page.getByTestId("gallery-photo-item");
-    if ((await items.count()) === 0) break;
+    const before = await items.count();
+    if (before === 0) break;
     const btn = items.first().getByRole("button", { name: /Supprimer la photo/i });
     await btn.click({ force: true });
-    // attendre que la liste se mette à jour
-    await page.waitForTimeout(200);
+    await expect(items).toHaveCount(before - 1);
   }
 }
 
@@ -76,32 +76,41 @@ test.describe("Admin — Galerie d'illustration", () => {
 
   // ─── Happy path ─────────────────────────────────────────────────────────────
 
-  test("la section Galerie est visible dans l'onglet Contenu", async ({ page }) => {
-    await page.goto("/admin/parametres?tab=content");
+  test("upload puis suppression : la homepage suit (2 → 1 → 0 photo, section absente à 0)", async ({ page }) => {
     await expect(
       page.getByRole("heading", { name: "Galerie d'illustration", level: 2 }),
     ).toBeVisible();
-    await expect(page.getByTestId("gallery-photo-input")).toBeAttached();
-  });
+    await uploadPhotos(page, 2);
 
-  test("upload d'une photo l'ajoute à la liste et la rend sur la homepage", async ({ page }) => {
-    await uploadPhotos(page, 1);
-    await expect(page.getByTestId("gallery-photo-item")).toHaveCount(1);
-
-    await page.goto("/");
     const gallery = page.getByTestId("home-gallery");
-    await expect(gallery).toBeVisible();
-    await expect(gallery).toHaveAttribute("data-count", "1");
-    await expect(gallery.locator("img")).toHaveCount(1);
+    for (const remaining of [2, 1, 0]) {
+      if (remaining < 2) {
+        await page.goto("/admin/parametres?tab=content");
+        await page.waitForLoadState("networkidle");
+        await page
+          .getByTestId("gallery-photo-item")
+          .first()
+          .getByRole("button", { name: /Supprimer la photo/i })
+          .click({ force: true });
+        await expect.poll(async () => page.getByTestId("gallery-photo-item").count()).toBe(remaining);
+      }
+      await page.goto("/");
+      if (remaining === 0) {
+        await expect(gallery).toHaveCount(0);
+      } else {
+        await expect(gallery).toBeVisible();
+        await expect(gallery).toHaveAttribute("data-count", String(remaining));
+        await expect(gallery.locator("img")).toHaveCount(remaining);
+      }
+    }
   });
 
-  test("la légende saisie est persistée et affichée sur la homepage", async ({ page }) => {
+  test("légende : persistée et affichée sur la homepage ; au-delà de 80 caractères, tronquée côté serveur", async ({ page }) => {
     const caption = `Façade ${RUN_ID}`;
     await uploadPhotos(page, 1);
 
-    const captionInput = page.getByLabel("Description de la photo 1");
-    await captionInput.fill(caption);
     // La sauvegarde est débouncée — on attend que le PUT parte.
+    await page.getByLabel("Description de la photo 1").fill(caption);
     await page.waitForResponse(
       (r) =>
         r.url().endsWith("/api/admin/gallery-photos") &&
@@ -118,52 +127,27 @@ test.describe("Admin — Galerie d'illustration", () => {
     // Visible sur la homepage
     await page.goto("/");
     await expect(page.getByText(caption)).toBeVisible();
-  });
 
-  test("6 photos → layout grid 3×2 sur la homepage", async ({ page }) => {
-    await uploadPhotos(page, 6);
-    await page.goto("/");
-    const gallery = page.getByTestId("home-gallery");
-    await expect(gallery).toBeVisible();
-    await expect(gallery).toHaveAttribute("data-count", "6");
-    await expect(gallery.locator("img")).toHaveCount(6);
-  });
-
-  test("3 photos → layout 1 grande + 2 empilées", async ({ page }) => {
-    await uploadPhotos(page, 3);
-    await page.goto("/");
-    const gallery = page.getByTestId("home-gallery");
-    await expect(gallery).toHaveAttribute("data-count", "3");
-    await expect(gallery.locator("img")).toHaveCount(3);
-  });
-
-  test("0 photo → la section galerie n'est pas rendue", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.getByTestId("home-gallery")).toHaveCount(0);
-  });
-
-  test("supprimer une photo la retire de la homepage", async ({ page }) => {
-    await uploadPhotos(page, 2);
-    await page.goto("/");
-    await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-count", "2");
-
+    // Limite : 120 caractères saisis, 80 au plus gardés.
     await page.goto("/admin/parametres?tab=content");
     await page.waitForLoadState("networkidle");
-    await page
-      .getByTestId("gallery-photo-item")
-      .first()
-      .getByRole("button", { name: /Supprimer la photo/i })
-      .click({ force: true });
-
-    await expect.poll(async () => page.getByTestId("gallery-photo-item").count()).toBe(1);
-
-    await page.goto("/");
-    await expect(page.getByTestId("home-gallery")).toHaveAttribute("data-count", "1");
+    await page.getByLabel("Description de la photo 1").fill("A".repeat(120));
+    await page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/admin/gallery-photos") &&
+        r.request().method() === "PUT" &&
+        r.ok(),
+      { timeout: 5000 },
+    );
+    await page.reload();
+    await page.waitForLoadState("networkidle");
+    const persisted = await page.getByLabel("Description de la photo 1").inputValue();
+    expect(persisted.length).toBeLessThanOrEqual(80);
   });
 
   // ─── Cas limites ────────────────────────────────────────────────────────────
 
-  test("au-delà de 6 photos, l'upload renvoie une erreur (limite max)", async ({ page }) => {
+  test("6 photos (max) : grille 3×2 sur la homepage, l'upload disparaît, l'API refuse la 7e", async ({ page }) => {
     await uploadPhotos(page, 6);
     // Le dropzone d'upload n'est plus rendu quand on est au max
     await expect(page.getByTestId("gallery-photo-input")).toHaveCount(0);
@@ -177,33 +161,22 @@ test.describe("Admin — Galerie d'illustration", () => {
     expect(res.status()).toBe(400);
     const body = await res.json();
     expect(body.error).toMatch(/Maximum 6/i);
-  });
 
-  test("légende > 80 caractères est tronquée côté serveur", async ({ page }) => {
-    await uploadPhotos(page, 1);
-    const long = "A".repeat(120);
-
-    await page.getByLabel("Description de la photo 1").fill(long);
-    await page.waitForResponse(
-      (r) =>
-        r.url().endsWith("/api/admin/gallery-photos") &&
-        r.request().method() === "PUT" &&
-        r.ok(),
-      { timeout: 5000 },
-    );
-
-    await page.reload();
-    await page.waitForLoadState("networkidle");
-    const persisted = await page.getByLabel("Description de la photo 1").inputValue();
-    expect(persisted.length).toBeLessThanOrEqual(80);
+    await page.goto("/");
+    const gallery = page.getByTestId("home-gallery");
+    await expect(gallery).toBeVisible();
+    await expect(gallery).toHaveAttribute("data-count", "6");
+    await expect(gallery.locator("img")).toHaveCount(6);
   });
 
   // ─── Sécurité ───────────────────────────────────────────────────────────────
 
   test("XSS dans une légende → texte affiché échappé, pas de dialog", async ({ page }) => {
     const xss = `<script>alert("g-${RUN_ID}")</script>`;
-    page.on("dialog", () => {
-      throw new Error("Dialog XSS déclenché — légende non échappée");
+    let fired = false;
+    page.on("dialog", async (dialog) => {
+      fired = true;
+      await dialog.dismiss();
     });
 
     await uploadPhotos(page, 1);
@@ -219,7 +192,8 @@ test.describe("Admin — Galerie d'illustration", () => {
     await page.goto("/");
     // Le texte doit être affiché tel quel (échappé) sur la homepage
     await expect(page.getByText(xss)).toBeVisible();
-    await page.waitForTimeout(300);
+    await expect(page.locator("script", { hasText: `g-${RUN_ID}` })).toHaveCount(0);
+    expect(fired).toBe(false);
   });
 
   test("mime non supporté est rejeté", async ({ page }) => {
@@ -244,31 +218,23 @@ test.describe("Admin — Galerie d'illustration", () => {
 // ─── Tests sans authentification (contexte isolé) ───────────────────────────
 
 test.describe("Admin — Galerie (sans session)", () => {
-  test("POST /api/admin/gallery-photos sans session → 401/302", async ({ browser }) => {
+  test("POST et DELETE /api/admin/gallery-photos sans session → 401/302", async ({ browser }) => {
     const context = await browser.newContext({
       storageState: { cookies: [], origins: [] },
     });
     try {
-      const res = await context.request.post("/api/admin/gallery-photos", {
-        multipart: {
-          photos: { name: "x.png", mimeType: "image/png", buffer: tinyPng() },
-        },
-      });
-      expect([401, 302, 307]).toContain(res.status());
-    } finally {
-      await context.close();
-    }
-  });
-
-  test("DELETE /api/admin/gallery-photos sans session → 401/302", async ({ browser }) => {
-    const context = await browser.newContext({
-      storageState: { cookies: [], origins: [] },
-    });
-    try {
-      const res = await context.request.delete("/api/admin/gallery-photos", {
-        data: { photoId: "00000000-0000-0000-0000-000000000000" },
-      });
-      expect([401, 302, 307]).toContain(res.status());
+      for (const res of [
+        await context.request.post("/api/admin/gallery-photos", {
+          multipart: {
+            photos: { name: "x.png", mimeType: "image/png", buffer: tinyPng() },
+          },
+        }),
+        await context.request.delete("/api/admin/gallery-photos", {
+          data: { photoId: "00000000-0000-0000-0000-000000000000" },
+        }),
+      ]) {
+        expect([401, 302, 307]).toContain(res.status());
+      }
     } finally {
       await context.close();
     }

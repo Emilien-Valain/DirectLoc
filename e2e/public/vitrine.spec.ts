@@ -158,8 +158,17 @@ test.describe("Site vitrine — formulaire de rappel", () => {
       await form(page).locator('input[name="website"]').fill("http://spam.example", { force: true });
       await form(page).getByRole("button", { name: "Être rappelé" }).click();
       await expect(form(page).getByRole("status")).toBeVisible();
-      await page.waitForTimeout(500);
-      expect(sink.mails.length).toBe(0);
+
+      // Signal positif plutôt qu'un sleep : une demande légitime juste après DOIT arriver ;
+      // quand elle est là, le mail du robot (parti avant) aurait dû l'être aussi.
+      await page.goto(`${VITRINE}/`);
+      await form(page).getByLabel("Nom").fill("Temoin");
+      await form(page).getByLabel("Téléphone").fill("06 12 34 56 78");
+      await form(page).getByRole("button", { name: "Être rappelé" }).click();
+      await expect(form(page).getByRole("status")).toContainText("C'est noté");
+      await expect.poll(() => sink.mails.some((m) => m.raw.includes("Temoin"))).toBe(true);
+      expect(sink.mails).toHaveLength(1);
+      expect(sink.mails[0].raw).not.toContain("Robot");
     } finally {
       await sink.stop();
     }

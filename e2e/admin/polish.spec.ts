@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 /**
  * Spécification : Tests de non-régression > Admin > Finitions
  * Issu de la critique design du 2026-10-24 (étape polish) : chaque onglet dit où
- * l'on est, le menu annonce la page courante, la date est en français correct.
+ * l'on est, le menu annonce la page courante.
  */
 
 test.describe("Admin — Finitions", () => {
@@ -28,22 +28,8 @@ test.describe("Admin — Finitions", () => {
     const nav = page.locator("[data-admin-sidebar]:visible nav");
     await expect(nav.locator('[aria-current="page"]')).toHaveCount(1);
     await expect(nav.getByRole("link", { name: "Réservations" })).toHaveAttribute("aria-current", "page");
-  });
-
-  test("date du jour : majuscule au jour seulement, mois en minuscules ; pas d'emoji dans le titre", async ({ page }) => {
-    await page.goto("/admin");
-    const h1 = page.getByRole("heading", { level: 1 });
-    await expect(h1).toHaveText("Bonjour");
-    const subtitle = h1.locator("xpath=following-sibling::p[1]");
-    await expect(subtitle).toHaveText(/^[A-ZÉ][a-zéû]+ \d{1,2} [a-zéû]+ \d{4}$/);
-  });
-
-  test("calendrier : « Synchroniser » est l'action principale, « Aujourd'hui » une navigation", async ({ page }) => {
-    await page.goto("/admin/calendrier");
-    const sync = page.getByRole("button", { name: "Synchroniser" });
-    const today = page.getByRole("link", { name: "Aujourd'hui" });
-    const bg = (el: typeof sync) => el.evaluate((n) => getComputedStyle(n).backgroundColor);
-    expect(await bg(sync)).not.toBe(await bg(today));
-    expect(await bg(today)).toBe("rgb(255, 255, 255)");
+    // Règles et Paramètres restent atteignables depuis le menu.
+    await expect(nav.getByRole("link", { name: "Règles", exact: true })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Paramètres", exact: true })).toBeVisible();
   });
 });

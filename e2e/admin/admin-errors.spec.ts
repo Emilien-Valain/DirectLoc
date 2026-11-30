@@ -30,6 +30,31 @@ test.describe("Admin — 404 dans l'admin", () => {
   }
 });
 
+test.describe("Admin — Isolation : fiche réservation et chambre du tenant rival", () => {
+  test("réservation et chambre du rival (vrais ids) → 404, rien ne fuit", async ({ page }) => {
+    const fs = await import("fs");
+    const path = await import("path");
+    const { Pool } = await import("pg");
+    const ctx = JSON.parse(
+      fs.readFileSync(path.join(process.cwd(), "e2e", ".auth", "test-context.json"), "utf-8"),
+    ) as { rivalTenantId: string; rivalRoomId: string };
+    // Réservation « Client Rival Secret » créée par global-setup pour le tenant rival.
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+    const { rows } = await pool
+      .query("SELECT id FROM bookings WHERE tenant_id = $1 AND guest_email = 'rival-secret@example.com' LIMIT 1", [ctx.rivalTenantId])
+      .finally(() => pool.end());
+    expect(rows).toHaveLength(1);
+
+    for (const url of [`/admin/reservations/${rows[0].id}`, `/admin/chambres/${ctx.rivalRoomId}/edit`]) {
+      const res = await page.goto(url);
+      expect(res?.status()).toBe(404);
+      await expect(page.getByRole("heading", { name: "Introuvable" })).toBeVisible();
+      await expect(page.getByText("Client Rival Secret")).toHaveCount(0);
+      await expect(page.getByText("Suite Rival")).toHaveCount(0);
+    }
+  });
+});
+
 test.describe("Admin — Dialog de confirmation", () => {
   test("Retour et Échap ferment sans rien supprimer ; aucun confirm() natif", async ({ page }) => {
     let nativeDialog = false;

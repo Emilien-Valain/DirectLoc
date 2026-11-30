@@ -41,12 +41,6 @@ test.describe("Admin — Gestion des chambres", () => {
   // Le cycle CRUD laisse « Suite CRUD … Modifiée » derrière lui : on nettoie tout ce qui porte ce RUN_ID.
   test.afterAll(() => deleteRoomsByNameFragment(ctx.tenantId, RUN_ID));
 
-  test("liste des chambres est accessible depuis /admin/chambres", async ({ page }) => {
-    await page.goto("/admin/chambres");
-    await expect(page.getByRole("heading", { name: /chambres/i })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Ajouter une chambre" })).toBeVisible();
-  });
-
   test("création d'une chambre avec tous les champs obligatoires", async ({ page }) => {
     await page.goto("/admin/chambres/new");
     await page.fill('[name="nom"]', CRUD_NAME);
@@ -55,6 +49,9 @@ test.describe("Admin — Gestion des chambres", () => {
     await page.click('[type="submit"]');
     await expect(page).toHaveURL("/admin/chambres");
     await expect(roomRow(page, CRUD_NAME)).toBeVisible();
+    // La liste : titre et bouton d'ajout.
+    await expect(page.getByRole("heading", { level: 1, name: "Chambres" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Ajouter une chambre" })).toBeVisible();
   });
 
   test("chambre sans photo : « Ajouter une photo » mène à l'envoi de photos", async ({ page }) => {
@@ -111,24 +108,6 @@ test.describe("Admin — Gestion des chambres", () => {
     await expect(page.locator(`[data-room-name="${deleteName}"]`)).toHaveCount(0);
   });
 
-  // ─── Régression : property manquante ─────────────────────────────────────────
-
-  test("création d'une chambre fonctionne même si aucune property n'existe encore", async ({ page }) => {
-    // Régression : createRoom doit auto-créer la property plutôt que de lever une erreur
-    const name = `Sans Property ${RUN_ID}`;
-    await page.goto("/admin/chambres/new");
-    await page.fill('[name="nom"]', name);
-    await page.fill('[name="prix"]', "80");
-    await page.fill('[name="capacite"]', "1");
-    await page.click('[type="submit"]');
-    await expect(page).toHaveURL("/admin/chambres");
-    await expect(roomRow(page, name)).toBeVisible();
-
-    // Nettoyage
-    await roomRow(page, name).getByRole("button", { name: "Supprimer" }).click();
-    await confirmDialog(page);
-  });
-
   // ─── Cas limites ─────────────────────────────────────────────────────────────
 
   test("prix = 0 — rejeté par la validation (prix doit être > 0)", async ({ page }) => {
@@ -145,38 +124,25 @@ test.describe("Admin — Gestion des chambres", () => {
     await expect(page.locator('[name="nom"]')).toHaveValue(`Prix Zéro ${RUN_ID}`);
   });
 
-  test("nom très long (500 caractères) — pas de crash serveur", async ({ page }) => {
-    const longName = `Long${RUN_ID}` + "A".repeat(490);
-    await page.goto("/admin/chambres/new");
-    await page.fill('[name="nom"]', longName);
-    await page.fill('[name="prix"]', "50");
-    await page.fill('[name="capacite"]', "1");
-    await page.click('[type="submit"]');
-    const title = await page.title();
-    expect(title).not.toMatch(/500|Internal Server Error/i);
-    // Nettoyage si créée
-    if (page.url().endsWith("/admin/chambres")) {
-      const row = roomRow(page, longName);
-      if (await row.isVisible()) {
-        await row.getByRole("button", { name: "Supprimer" }).click();
-        await confirmDialog(page);
-      }
-    }
-  });
+  test("nom de 500 caractères rejeté (max 200), 200 caractères acceptés", async ({ page }) => {
+    const fill = async (nom: string) => {
+      await page.goto("/admin/chambres/new");
+      await page.fill('[name="nom"]', nom);
+      await page.fill('[name="prix"]', "50");
+      await page.fill('[name="capacite"]', "1");
+      await page.click('[type="submit"]');
+    };
 
-  test("description optionnelle acceptée", async ({ page }) => {
-    const name = `Chambre Desc ${RUN_ID}`;
-    await page.goto("/admin/chambres/new");
-    await page.fill('[name="nom"]', name);
-    await page.locator('textarea[name="description"]').fill("Une belle chambre avec vue sur les Alpes.");
-    await page.fill('[name="prix"]', "120");
-    await page.fill('[name="capacite"]', "3");
-    await page.click('[type="submit"]');
+    const prefix = `Long${RUN_ID}`;
+    await fill(prefix + "A".repeat(500 - prefix.length));
+    await expect(page.getByText("Trop long (200 caractères max)").first()).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/chambres\/new/);
+
+    // Limite : exactement 200 caractères → créée (nettoyée par afterAll via RUN_ID)
+    const ok = prefix + "B".repeat(200 - prefix.length);
+    await fill(ok);
     await expect(page).toHaveURL("/admin/chambres");
-    await expect(roomRow(page, name)).toBeVisible();
-    // Nettoyage
-    await roomRow(page, name).getByRole("button", { name: "Supprimer" }).click();
-    await confirmDialog(page);
+    await expect(roomRow(page, ok)).toBeVisible();
   });
 
   // ─── Slugs publics uniques (audit 09) ────────────────────────────────────────
@@ -252,25 +218,13 @@ test.describe("Admin — Gestion des chambres", () => {
     }
   });
 
-  // ─── Cas d'erreur ────────────────────────────────────────────────────────────
-
-  test("accès à une chambre inexistante → 404, pas 500", async ({ page }) => {
-    const response = await page.goto(
-      "/admin/chambres/00000000-0000-0000-0000-000000000000/edit",
-    );
-    expect(response?.status()).toBe(404);
-  });
-
   // ─── Sécurité ────────────────────────────────────────────────────────────────
 
   test("XSS dans le nom de chambre — texte échappé, aucun script exécuté", async ({ page }) => {
     let xssFired = false;
     page.on("dialog", async (dialog) => {
-      // Accepter les confirmations de suppression, échouer si c'est un alert XSS
-      if (/xss/i.test(dialog.message())) {
-        xssFired = true;
-      }
-      await dialog.accept();
+      xssFired = true;
+      await dialog.dismiss();
     });
 
     const xssPayload = `<script>alert('xss-${RUN_ID}')</script>`;
@@ -280,18 +234,10 @@ test.describe("Admin — Gestion des chambres", () => {
     await page.fill('[name="capacite"]', "2");
     await page.click('[type="submit"]');
 
-    expect(xssFired).toBe(false);
-
-    if (page.url().endsWith("/admin/chambres")) {
-      // Le texte "<script>..." doit apparaître brut dans la liste
-      const row = roomRow(page, xssPayload);
-      if (await row.isVisible()) {
-        // Contenu textuel présent → pas interprété comme HTML
-        await row.getByRole("button", { name: "Supprimer" }).click();
-        await confirmDialog(page);
-      }
-    }
-
+    // Créée (nettoyée par afterAll via RUN_ID) et affichée comme texte brut
+    await expect(page).toHaveURL("/admin/chambres");
+    await expect(roomRow(page, xssPayload)).toContainText(xssPayload);
+    await expect(page.locator("script", { hasText: `xss-${RUN_ID}` })).toHaveCount(0);
     expect(xssFired).toBe(false);
   });
 

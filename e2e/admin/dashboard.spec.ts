@@ -78,7 +78,7 @@ test.describe("Admin — Dashboard", () => {
 
   // ─── Happy path ────────────────────────────────────────────────────────────
 
-  test("le dashboard affiche le titre et les KPIs", async ({ page }) => {
+  test("titre et KPIs ; chiffres du mois en marge avec la répartition par canal ; plus de cartes raccourcis, « Nouvelle réservation » en tête", async ({ page }) => {
     await page.goto("/admin");
     await expect(page.getByRole("heading", { level: 1, name: /bonjour/i })).toBeVisible();
     await expect(page.getByText("Occupation ce soir")).toBeVisible();
@@ -90,9 +90,20 @@ test.describe("Admin — Dashboard", () => {
     await expect(page.locator("[data-setup-checklist]")).toHaveCount(0);
     // …ni de rappel iCal : test-tenant a un calendrier synchronisé
     await expect(page.locator("[data-ical-nudge]")).toHaveCount(0);
+
+    // Les chiffres du mois restent en marge, avec la répartition par canal
+    const figures = page.locator("[data-month-figures]");
+    await expect(figures.getByText("Occupation ce soir")).toBeVisible();
+    await expect(figures.getByText(/^\d+ %$/)).toBeVisible();
+    await expect(figures.getByText("Réservations par canal")).toBeVisible();
+
+    // Plus de cartes raccourcis (doublons du menu)
+    await expect(page.getByText("Gérer le catalogue")).toHaveCount(0);
+    await expect(page.getByText("Vue mensuelle")).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /nouvelle réservation/i })).toBeVisible();
   });
 
-  test("« Aujourd'hui » nomme les arrivées et départs du jour, et seulement eux", async ({ page }) => {
+  test("« Aujourd'hui » nomme les arrivées et départs du jour, et seulement eux ; signale le non confirmé et permet d'appeler", async ({ page }) => {
     await page.goto("/admin");
     const arrivals = page.getByRole("region", { name: "Arrivées" });
     const departures = page.getByRole("region", { name: "Départs" });
@@ -113,13 +124,7 @@ test.describe("Admin — Dashboard", () => {
       await expect(region.getByRole("heading")).toContainText(`· ${n}`);
     }
 
-    await leaving.click();
-    await expect(page).toHaveURL(/\/admin\/reservations\/[0-9a-f-]{36}$/);
-  });
-
-  test("« Aujourd'hui » signale le séjour non confirmé et permet d'appeler le client", async ({ page }) => {
-    await page.goto("/admin");
-    const arrivals = page.getByRole("region", { name: "Arrivées" });
+    // Séjour non confirmé signalé, appel en un tap
     const pending = arrivals.getByRole("listitem").filter({ hasText: PENDING });
     const confirmed = arrivals.getByRole("listitem").filter({ hasText: ARRIVING });
     await expect(pending.getByText("En attente")).toBeVisible();
@@ -129,6 +134,9 @@ test.describe("Admin — Dashboard", () => {
     await expect(call).toHaveAttribute("href", "tel:0612345678");
     // Sans numéro, pas de bouton d'appel vide
     await expect(confirmed.getByRole("link", { name: /^Appeler/ })).toHaveCount(0);
+
+    await leaving.click();
+    await expect(page).toHaveURL(/\/admin\/reservations\/[0-9a-f-]{36}$/);
   });
 
   test("« À traiter » : les non confirmées qui arrivent d'ici après-demain, passées comprises", async ({ page }) => {
@@ -189,21 +197,6 @@ test.describe("Admin — Dashboard", () => {
     await expect(week.getByText(BEYOND)).toHaveCount(0);
     // Les annulées n'apparaissent nulle part
     await expect(week.getByText(CANCELLED)).toHaveCount(0);
-  });
-
-  test("les chiffres du mois restent en marge, avec la répartition par canal", async ({ page }) => {
-    await page.goto("/admin");
-    const figures = page.locator("[data-month-figures]");
-    await expect(figures.getByText("Occupation ce soir")).toBeVisible();
-    await expect(figures.getByText(/^\d+ %$/)).toBeVisible();
-    await expect(figures.getByText("Réservations par canal")).toBeVisible();
-  });
-
-  test("plus de cartes raccourcis (doublons du menu) ; « Nouvelle réservation » reste en tête", async ({ page }) => {
-    await page.goto("/admin");
-    await expect(page.getByText("Gérer le catalogue")).toHaveCount(0);
-    await expect(page.getByText("Vue mensuelle")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: /nouvelle réservation/i })).toBeVisible();
   });
 
   // Note : l'accès non authentifié à /admin est testé dans e2e/auth/login.spec.ts

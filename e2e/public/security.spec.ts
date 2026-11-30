@@ -159,16 +159,16 @@ test.describe("Sécurité — Validation des entrées", () => {
     const res = await request.get(
       `/api/availability?roomId=${testContext.apiRoomId}&from=abc&to=def`,
     );
-    expect(res.status()).toBeLessThan(500);
-    expect(res.status()).toBeGreaterThanOrEqual(400);
+    expect(res.status()).toBe(400);
+    expect((await res.json()).error).toBe("Dates invalides. Format attendu : YYYY-MM-DD");
   });
 
   test("API availability rejette checkout <= checkin", async ({ request }) => {
     const res = await request.get(
       `/api/availability?roomId=${testContext.apiRoomId}&from=${fd("2026-09-10")}&to=${fd("2026-09-05")}`,
     );
-    expect(res.status()).toBeGreaterThanOrEqual(400);
-    expect(res.status()).toBeLessThan(500);
+    expect(res.status()).toBe(400);
+    expect((await res.json()).error).toBe("La date de départ doit être après la date d'arrivée");
   });
 });
 
@@ -239,12 +239,12 @@ test.describe("Sécurité — Plage de dates bornée à 366 nuits", () => {
 // ─── Cron sans secret ─────────────────────────────────────────────────────────
 
 test.describe("Sécurité — Protection du cron", () => {
-  test("GET /api/cron/ical-sync sans Authorization retourne 401 ou 500", async ({
+  test("GET /api/cron/ical-sync sans Authorization retourne 401", async ({
     request,
   }) => {
     const res = await request.get("/api/cron/ical-sync");
-    // 401 si CRON_SECRET configuré, 500 si pas configuré (endpoint désactivé)
-    expect([401, 500]).toContain(res.status());
+    // CRON_SECRET est toujours posé par playwright.config.ts : 401 strict (500 = secret absent = régression)
+    expect(res.status()).toBe(401);
   });
 
   test("GET /api/cron/ical-sync avec un mauvais secret retourne 401", async ({
@@ -253,7 +253,7 @@ test.describe("Sécurité — Protection du cron", () => {
     const res = await request.get("/api/cron/ical-sync", {
       headers: { Authorization: "Bearer wrong-secret" },
     });
-    expect([401, 500]).toContain(res.status());
+    expect(res.status()).toBe(401);
   });
 });
 

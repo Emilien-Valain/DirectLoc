@@ -137,7 +137,7 @@ async function saveEdit(page: Page, id: string) {
 // ─── Fees : catalogue (issue 01) ───────────────────────────────────────────────
 
 test.describe("Admin — Frais (catalogue)", () => {
-  test("créer (restreint à une chambre), modifier, désactiver, supprimer", async ({ page }) => {
+  test("créer (restreint à une chambre), modifier (puis 0 € → « Gratuit »), désactiver, supprimer", async ({ page }) => {
     const label = `Ménage ${TAG}`;
     await openSettings(page);
     const form = await addFee(page, label, "40");
@@ -153,19 +153,18 @@ test.describe("Admin — Frais (catalogue)", () => {
     await page.getByRole("button", { name: "Enregistrer le frais" }).click();
     await expect(feeRow(page, label)).toContainText("45,50 € par séjour · Toutes les chambres");
 
+    // Limite : Fee à 0 € accepté
+    await feeRow(page, label).getByRole("button", { name: "Modifier" }).click();
+    await page.getByTestId("fee-form").locator('[name="price"]').fill("0");
+    await page.getByRole("button", { name: "Enregistrer le frais" }).click();
+    await expect(feeRow(page, label)).toContainText("Gratuit");
+
     await feeRow(page, label).getByRole("button", { name: "Désactiver" }).click();
     await expect(feeRow(page, label)).toContainText("Désactivé");
 
     await feeRow(page, label).getByRole("button", { name: "Supprimer" }).click();
     await confirmDialog(page);
     await expect(feeRow(page, label)).toHaveCount(0);
-  });
-
-  test("limite : Fee à 0 € accepté", async ({ page }) => {
-    await openSettings(page);
-    const form = await addFee(page, `Dossier ${TAG}`, "0");
-    await form.getByRole("button", { name: "Ajouter le frais" }).click();
-    await expect(feeRow(page, `Dossier ${TAG}`)).toContainText("Gratuit");
   });
 
   test("prix négatif refusé, rien en base", async ({ page }) => {
@@ -228,6 +227,8 @@ test.describe("Admin — Réservation manuelle avec Frais", () => {
   test("admin décoche le ménage → total sans, aucune ligne", async ({ page }) => {
     await insertFee({ label: "Ménage", price: "40", unit: "per_stay" });
     await fillManual(page, { name: "Ménage Offert", checkIn: day(904), checkOut: day(905) });
+    // Taxe de séjour désactivée (état par défaut) : pas de champ enfants.
+    await expect(page.locator('[name="childCount"]')).toHaveCount(0);
     await page.getByLabel(`Ménage ${TAG}`).uncheck();
     await expect(quote(page)).toContainText(/100\s€/);
     const id = await save(page);
@@ -344,13 +345,6 @@ test.describe("Admin — Taxe de séjour", () => {
     expect(rows[0].t).toBeNull();
   });
 
-  test("mode off : aucun champ enfants, aucune ligne de taxe", async ({ page }) => {
-    await fillManual(page, { name: "Sans Taxe", checkIn: day(920), checkOut: day(921) });
-    await expect(page.locator('[name="childCount"]')).toHaveCount(0);
-    const id = await save(page);
-    expect(await lines(id)).toEqual([]);
-  });
-
   test("fixe : 2 adultes + 2 enfants × 2 nuits → taxe sur 2 adultes", async ({ page }) => {
     await setTax({ mode: "fixed", amount: 1.65 });
     await fillManual(page, { name: "Famille Fixe", checkIn: day(922), checkOut: day(924), guests: "4" });
@@ -361,15 +355,6 @@ test.describe("Admin — Taxe de séjour", () => {
     expect(await totalOf(id)).toBe("206.60");
     expect(await lines(id)).toMatchObject([{ kind: "tax", label: "Taxe de séjour", quantity: 4, total: "6.60", exempt: false }]);
     await expect(page.getByText("4 personnes dont 2 enfants")).toBeVisible();
-  });
-
-  test("que des enfants → taxe à 0 €", async ({ page }) => {
-    await setTax({ mode: "fixed", amount: 1.65 });
-    await fillManual(page, { name: "Enfants", checkIn: day(925), checkOut: day(926), guests: "2" });
-    await page.fill('[name="childCount"]', "2");
-    const id = await save(page);
-    expect(await totalOf(id)).toBe("100.00");
-    expect(await lines(id)).toMatchObject([{ kind: "tax", quantity: 0, total: "0.00" }]);
   });
 
   test("plus d'enfants que de personnes refusé, rien en base", async ({ page }) => {

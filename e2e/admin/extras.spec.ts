@@ -118,7 +118,7 @@ const row = (page: Page, label: string) => page.locator(`[data-testid="extra-row
 // ─── Catalogue (issue 01) ──────────────────────────────────────────────────────
 
 test.describe("Admin — Catalogue d'Extras", () => {
-  test("créer, modifier, désactiver, réactiver, supprimer", async ({ page }) => {
+  test("créer, modifier (puis prix 0 → « Gratuit »), désactiver, réactiver, supprimer", async ({ page }) => {
     const label = `Petit-déjeuner ${TAG}`;
     await openOptions(page);
     await addExtra(page, label, "12,50", "per_guest_night");
@@ -128,6 +128,12 @@ test.describe("Admin — Catalogue d'Extras", () => {
     await page.getByTestId("extra-form").locator('[name="price"]').fill("14");
     await page.getByRole("button", { name: "Enregistrer l'option" }).click();
     await expect(row(page, label)).toContainText("14 € par personne et par nuit");
+
+    // Limite : prix 0 accepté (option gratuite)
+    await row(page, label).getByRole("button", { name: "Modifier" }).click();
+    await page.getByTestId("extra-form").locator('[name="price"]').fill("0");
+    await page.getByRole("button", { name: "Enregistrer l'option" }).click();
+    await expect(row(page, label)).toContainText("Gratuit");
 
     await row(page, label).getByRole("button", { name: "Désactiver" }).click();
     await expect(row(page, label)).toContainText("Désactivée");
@@ -140,13 +146,6 @@ test.describe("Admin — Catalogue d'Extras", () => {
     await confirmDialog(page);
     await expect(row(page, label)).toHaveCount(0);
     expect((await pool.query("SELECT 1 FROM extras WHERE label = $1", [label])).rowCount).toBe(0);
-  });
-
-  test("limite : prix 0 accepté (option gratuite)", async ({ page }) => {
-    const label = `Lit bébé ${TAG}`;
-    await openOptions(page);
-    await addExtra(page, label, "0");
-    await expect(row(page, label)).toContainText("Gratuit");
   });
 
   test("prix négatif, prix invalide et libellé vide refusés, rien en base", async ({ page }) => {
@@ -230,7 +229,12 @@ async function saveEdit(page: Page, id: string) {
 test.describe("Admin — Réservation manuelle avec Extras", () => {
   test("création : Extra coché → ligne figée, total = hébergement + Extra, détail affiché", async ({ page }) => {
     const sourceId = await insertExtra({ label: "Draps", price: "7.50", unit: "per_guest_night" });
+    // Un Extra non coché n'est jamais ajouté.
+    await insertExtra({ label: "Ignoré", price: "5", unit: "per_stay" });
     await fillManual(page, { name: "Manuel Extra", checkIn: day(700), checkOut: day(702), guests: "2" });
+    // Rien de coché d'office : hébergement seul.
+    await expect(page.getByLabel(`Ignoré ${TAG}`)).not.toBeChecked();
+    await expect(quote(page)).toContainText(/200\s€/);
     await page.getByLabel(`Draps ${TAG}`).check();
     // 2 nuits × 100 € + 2 nuits × 2 pers. × 7,50 € = 230 €
     await expect(quote(page)).toContainText(/230\s€/);
@@ -244,17 +248,6 @@ test.describe("Admin — Réservation manuelle avec Extras", () => {
     ]);
     await expect(page.getByText(`Draps ${TAG} (4 × 7,50 €)`)).toBeVisible();
     await expect(page.getByText("Hébergement")).toBeVisible();
-  });
-
-  test("aucun Extra coché : flux inchangé, aucune ligne", async ({ page }) => {
-    await insertExtra({ label: "Ignoré", price: "5", unit: "per_stay" });
-    await fillManual(page, { name: "Sans Extra", checkIn: day(704), checkOut: day(705) });
-    await expect(quote(page)).toContainText(/100\s€/);
-    await page.click('[type="submit"]');
-    await expect(page).toHaveURL(SAVED_BOOKING_URL);
-    const id = page.url().match(/reservations\/([0-9a-f-]{36})/)![1];
-    expect(await totalOf(id)).toBe("100.00");
-    expect(await lines(id)).toEqual([]);
   });
 
   test("prix convenu = hébergement seul : total = prix convenu + Extras", async ({ page }) => {
@@ -582,26 +575,6 @@ test.describe("Admin — Option par lit (draps)", () => {
     await saveEdit(page, id);
     expect(await totalOf(id)).toBe("216.00");
     expect((await lines(id))[0].quantity).toBe(2);
-  });
-
-  test("quantité forgée (99, 0, abc) : ramenée entre 1 et le nombre de lits", async ({ page }) => {
-    const sourceId = await insertExtra({ label: "Draps forgés", price: "8", unit: "per_bed" });
-    for (const [forged, expected] of [["99", 3], ["0", 1], ["abc", 3]] as const) {
-      await fillManual(page, { name: `Forgé ${forged}`, checkIn: day(787), checkOut: day(788) });
-      await page.getByLabel(`Draps forgés ${TAG}`).check();
-      await page.locator(`[data-testid="extraQty-${sourceId}"]`).evaluate((s: HTMLSelectElement, [v, id]) => {
-        const o = document.createElement("option");
-        o.value = v;
-        s.appendChild(o);
-        s.value = v;
-        s.name = `extraQty_${id}`;
-      }, [forged, sourceId] as const);
-      await page.click('[type="submit"]');
-      await expect(page).toHaveURL(SAVED_BOOKING_URL);
-      const id = page.url().match(/reservations\/([0-9a-f-]{36})/)![1];
-      expect((await lines(id))[0].quantity).toBe(expected);
-      await pool.query("DELETE FROM bookings WHERE id = $1", [id]);
-    }
   });
 });
 

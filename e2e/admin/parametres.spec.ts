@@ -8,7 +8,7 @@ import { confirmDialog } from "../helpers/confirm";
  * Spécification : Tests de non-régression > Admin > Paramètres
  * Référence Obsidian : Phase 5.1 (Stripe Connect) + Phase 6 (iCal sources)
  *
- * Note : l'accès non authentifié à /admin/* est testé dans e2e/auth/login.spec.ts
+ * Note : l'accès non authentifié à /admin/parametres est testé dans e2e/public/security.spec.ts
  */
 
 function loadTestContext() {
@@ -23,11 +23,6 @@ const RUN_ID = Date.now().toString(36);
 
 test.describe("Admin — Paramètres", () => {
   // ─── Happy path ────────────────────────────────────────────────────────────
-
-  test("la page paramètres est accessible", async ({ page }) => {
-    await page.goto("/admin/parametres");
-    await expect(page.getByRole("heading", { level: 1, name: "Paramètres" })).toBeVisible();
-  });
 
   test("adresse du site en langage hôte : pas de « slug » ni de « tenant »", async ({ page }) => {
     await page.goto("/admin/parametres");
@@ -56,38 +51,6 @@ test.describe("Admin — Paramètres", () => {
     // Rien n'a été enregistré.
     await page.reload();
     await expect(page.locator("input[name='email']")).toHaveValue(before);
-  });
-
-  test("la section Stripe est affichée", async ({ page }) => {
-    // test-tenant porte un compte factice (global-setup) : on le retire le temps du test.
-    const { tenantId } = loadTestContext();
-    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
-    const { rows } = await pool.query("SELECT stripe_account_id FROM tenants WHERE id = $1", [tenantId]);
-    await pool.query("UPDATE tenants SET stripe_account_id = NULL WHERE id = $1", [tenantId]);
-    try {
-      await page.goto("/admin/parametres");
-      await page.getByRole("tab", { name: "Calendriers et paiements" }).click();
-      await expect(page.getByText("Paiement Stripe")).toBeVisible();
-      await expect(page.getByRole("button", { name: /connecter stripe/i })).toBeVisible();
-    } finally {
-      await pool.query("UPDATE tenants SET stripe_account_id = $2 WHERE id = $1", [tenantId, rows[0].stripe_account_id]);
-      await pool.end();
-    }
-  });
-
-  test("la section calendriers externes est affichée", async ({ page }) => {
-    await page.goto("/admin/parametres");
-    await page.getByRole("tab", { name: "Calendriers et paiements" }).click();
-    await expect(page.getByText("Calendriers externes")).toBeVisible();
-  });
-
-  test("le lien Paramètres est visible dans la navigation admin", async ({ page }) => {
-    await page.goto("/admin");
-    // Le dashboard contient deux liens vers /admin/parametres : la sidebar (texte exact "Paramètres")
-    // et la carte raccourci (texte composé). On cible la sidebar avec exact: true.
-    await expect(
-      page.getByRole("link", { name: "Paramètres", exact: true }),
-    ).toBeVisible();
   });
 
   // ─── iCal sources CRUD ────────────────────────────────────────────────────
@@ -131,37 +94,50 @@ test.describe("Admin — Paramètres", () => {
 
   // ─── Sécurité ──────────────────────────────────────────────────────────────
 
-  test("XSS dans le nom de source iCal est échappé", async ({ page }) => {
+  test("XSS dans le nom de source iCal est échappé, aucun dialog", async ({ page }) => {
     const { apiRoomId, tenantId } = loadTestContext();
-    await page.goto("/admin/parametres");
-    await page.getByRole("tab", { name: "Calendriers et paiements" }).click();
-
-    await page.getByRole("button", { name: "Ajouter" }).click();
-
-    const xssPayload = `<script>alert('xss-${RUN_ID}')</script>`;
-    const xssUrl = `https://example.com/xss-${RUN_ID}.ics`;
-    await page.selectOption("#ical-room", apiRoomId);
-    await page.fill("#ical-name", xssPayload);
-    await page.fill("#ical-url", xssUrl);
-
-    await page.getByRole("button", { name: "Ajouter le calendrier" }).click();
-
-    // Le texte doit apparaître échappé — pas de dialog JS
-    await expect(page.getByText(xssPayload)).toBeVisible({ timeout: 5000 });
-
-    // Nettoyage via DB directement
+    // Écouteur posé avant toute action : un script exécuté lèverait le drapeau.
+    let fired = false;
+    page.on("dialog", async (dialog) => {
+      fired = true;
+      await dialog.dismiss();
+    });
     const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
-    await pool.query(
-      "DELETE FROM ical_sources WHERE tenant_id = $1 AND name LIKE $2",
-      [tenantId, `%${RUN_ID}%`],
-    );
-    await pool.end();
+    try {
+      await page.goto("/admin/parametres");
+      await page.getByRole("tab", { name: "Calendriers et paiements" }).click();
+
+      await page.getByRole("button", { name: "Ajouter" }).click();
+
+      const xssPayload = `<script>alert('xss-${RUN_ID}')</script>`;
+      const xssUrl = `https://example.com/xss-${RUN_ID}.ics`;
+      await page.selectOption("#ical-room", apiRoomId);
+      await page.fill("#ical-name", xssPayload);
+      await page.fill("#ical-url", xssUrl);
+
+      await page.getByRole("button", { name: "Ajouter le calendrier" }).click();
+
+      // Le texte doit apparaître échappé — pas de dialog JS, ni au rendu ni après rechargement
+      await expect(page.getByText(xssPayload)).toBeVisible({ timeout: 5000 });
+      await page.reload();
+      await page.getByRole("tab", { name: "Calendriers et paiements" }).click();
+      await expect(page.getByText(xssPayload)).toBeVisible();
+      await expect(page.locator("script", { hasText: `xss-${RUN_ID}` })).toHaveCount(0);
+      expect(fired).toBe(false);
+    } finally {
+      await pool.query(
+        "DELETE FROM ical_sources WHERE tenant_id = $1 AND name LIKE $2",
+        [tenantId, `%${RUN_ID}%`],
+      );
+      await pool.end();
+    }
   });
 
   // ─── 5 onglets en langage hôte (critique 2026-10-24 ; « Documents légaux » ajouté le 2026-11-22) ───
 
-  test("5 onglets regroupés par ce que l'hôte gère", async ({ page }) => {
+  test("5 onglets en langage hôte ; anciens liens ?tab= et retour Stripe ouvrent le bon onglet ; valeur inconnue → premier onglet", async ({ page }) => {
     await page.goto("/admin/parametres");
+    await expect(page.getByRole("heading", { level: 1, name: "Paramètres" })).toBeVisible();
     // Noms accessibles (le libellé court pour téléphone est un texte masqué en plus)
     const tabs = page.getByRole("tab");
     await expect(tabs).toHaveCount(5);
@@ -171,9 +147,7 @@ test.describe("Admin — Paramètres", () => {
     // « Mon établissement » réunit coordonnées et carte, chacune avec son bouton nommé
     await expect(page.getByRole("button", { name: "Enregistrer les coordonnées" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Enregistrer l'adresse et la carte" })).toBeVisible();
-  });
 
-  test("anciens liens ?tab= et retour Stripe ouvrent le bon onglet ; valeur inconnue → premier onglet", async ({ page }) => {
     for (const [qs, tab, marker] of [
       ["tab=ical", "Calendriers et paiements", "Calendriers externes"],
       ["tab=stripe", "Calendriers et paiements", "Paiement Stripe"],
@@ -190,9 +164,16 @@ test.describe("Admin — Paramètres", () => {
     }
   });
 
-  test("« Mon site » parle hôte : ni Hero, ni Eyebrow, ni Footer, ni exemples lyonnais", async ({ page }) => {
+  test("« Mon site » parle hôte (ni Hero, ni Eyebrow, ni Footer, ni exemples lyonnais) ; les exemples commencent par « ex : »", async ({ page }) => {
+    await page.goto("/admin/parametres");
+    for (const name of ["email", "phone", "address"]) {
+      expect(await page.locator(`input[name='${name}']`).getAttribute("placeholder")).toMatch(/^ex : /);
+    }
     await page.goto("/admin/parametres?tab=site");
     const panel = page.getByRole("tabpanel");
+    for (const input of await panel.locator("input[placeholder], textarea[placeholder]").all()) {
+      expect(await input.getAttribute("placeholder")).toMatch(/^ex : |^#/);
+    }
     await expect(panel.getByRole("heading", { name: "Grande photo d'accueil" })).toBeVisible();
     await expect(panel.getByRole("heading", { name: "Pied de page" })).toBeVisible();
     for (const jargon of [/\bHero\b/, /Eyebrow/i, /\bFooter\b/, /Tagline/, /Lyon/, /lyonnais/, /template/i]) {
@@ -225,17 +206,6 @@ test.describe("Admin — Paramètres", () => {
     } finally {
       await pool.query("UPDATE tenants SET config = $1::jsonb WHERE id = $2", [JSON.stringify(before), tenantId]);
       await pool.end();
-    }
-  });
-
-  test("les exemples ne peuvent pas passer pour des valeurs enregistrées (« ex : »)", async ({ page }) => {
-    await page.goto("/admin/parametres");
-    for (const name of ["email", "phone", "address"]) {
-      expect(await page.locator(`input[name='${name}']`).getAttribute("placeholder")).toMatch(/^ex : /);
-    }
-    await page.goto("/admin/parametres?tab=site");
-    for (const input of await page.getByRole("tabpanel").locator("input[placeholder], textarea[placeholder]").all()) {
-      expect(await input.getAttribute("placeholder")).toMatch(/^ex : |^#/);
     }
   });
 });

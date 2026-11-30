@@ -59,3 +59,20 @@ export async function resetTenantContentSeed() {
   await db.update(tenants).set({ config: next }).where(eq(tenants.id, tenant.id));
   await pool.end();
 }
+
+/** Retire les réglages d'emails (messages, délai de rappel, URL d'avis) écrits par les tests admin. */
+export async function resetTenantEmailSettings() {
+  const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL! });
+  const db = drizzle(pool);
+  try {
+    const [tenant] = await db.select().from(tenants).where(eq(tenants.slug, TEST_TENANT_SLUG));
+    if (!tenant) throw new Error("Tenant test introuvable — global-setup a-t-il tourné ?");
+    const config = { ...((tenant.config ?? {}) as Record<string, unknown>) };
+    for (const k of ["confirmationMessage", "postStayMessage", "reminderMessage", "reminderDaysBefore", "reviewUrl"]) {
+      delete config[k];
+    }
+    await db.update(tenants).set({ config }).where(eq(tenants.id, tenant.id));
+  } finally {
+    await pool.end();
+  }
+}

@@ -100,13 +100,6 @@ test.describe("Emails — rappel avant l'arrivée et message par chambre", () =>
     await expect(days).toHaveValue("2");
   });
 
-  test("la liste des variables est affichée", async ({ page }) => {
-    await page.goto("/admin/parametres?tab=email");
-    await page.getByText("Variables : personnaliser selon le client et la chambre").click();
-    await expect(page.getByText("{lits}", { exact: true })).toBeVisible();
-    await expect(page.getByText("{voyageurs}", { exact: true })).toBeVisible();
-  });
-
   test("fiche chambre : nombre de lits enregistré ; 0 lit refusé ; aucun réglage d'email dans la fiche", async ({ page }) => {
     await pool.query("UPDATE rooms SET email_message = 'Code porte : 1234', info = $2::jsonb WHERE id = $1", [
       roomId,

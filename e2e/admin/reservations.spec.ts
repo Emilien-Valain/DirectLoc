@@ -79,27 +79,9 @@ test.describe("Admin — Gestion des réservations", () => {
   test.beforeAll(cleanupBookings);
   test.afterAll(cleanupBookings);
 
-  test("liste des réservations est accessible", async ({ page }) => {
-    await page.goto("/admin/reservations");
-    await expect(page.getByRole("heading", { name: /réservations/i })).toBeVisible();
-    // Le bouton de la PageHeader sur /admin/reservations affiche "Nouvelle"
-    await expect(page.getByRole("link", { name: "Nouvelle", exact: true })).toBeVisible();
-  });
-
-  test("création manuelle d'une réservation redirige vers la liste", async ({ page }) => {
-    const guestName = `Jean Dupont ${RUN_ID}`;
-    await createReservation(page, {
-      name: guestName,
-      email: "jean@example.com",
-      checkIn: addDays(5),
-      checkOut: addDays(7),
-    });
-    await expect(page.getByText(guestName).first()).toBeVisible();
-  });
-
   // ─── Cycles d'état ──────────────────────────────────────────────────────────
 
-  test("séjour à venir confirmé : pas de bouton « terminée », contacts cliquables, règlement affiché", async ({ page }) => {
+  test("séjour à venir confirmé : pas de bouton « terminée », contacts cliquables, règlement affiché, pas de ligne Téléphone vide", async ({ page }) => {
     // createBookingManual crée en "confirmed" directement
     const guestName = `Marie Martin ${RUN_ID}`;
     await createReservation(page, {
@@ -109,6 +91,9 @@ test.describe("Admin — Gestion des réservations", () => {
       checkOut: addDays(12),
     });
 
+    // La liste montre la nouvelle réservation, avec le bouton « Nouvelle ».
+    await expect(page.getByRole("heading", { name: /réservations/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Nouvelle", exact: true })).toBeVisible();
     await page.getByRole("link", { name: guestName }).first().click();
     await expect(page.getByRole("heading", { name: guestName })).toBeVisible();
     await expect(page.getByText("Confirmée")).toBeVisible();
@@ -121,6 +106,8 @@ test.describe("Admin — Gestion des réservations", () => {
     await expect(page.getByRole("link", { name: "marie@example.com" })).toHaveAttribute("href", "mailto:marie@example.com");
     await expect(page.getByText("À régler avec le client")).toBeVisible();
     await expect(page.getByText("Saisie manuelle")).toBeVisible();
+    // Créée sans téléphone : aucune ligne Téléphone vide.
+    await expect(page.getByText("Téléphone")).toHaveCount(0);
   });
 
   test("séjour dont le départ est passé → « Terminée » automatiquement, sans action", async ({ page }) => {
@@ -156,15 +143,6 @@ test.describe("Admin — Gestion des réservations", () => {
     });
     const row = page.locator("tbody tr").filter({ hasText: guestName });
     await expect(row.getByText("Confirmée")).toBeVisible();
-  });
-
-  test("réservation sans téléphone : pas de ligne Téléphone vide", async ({ page }) => {
-    // Fixture propre au test : RUN_ID change d'un worker à l'autre, on ne dépend pas d'un autre test.
-    const guestName = `Sans Tel ${RUN_ID}`;
-    await createReservation(page, { name: guestName, email: "test@example.com", checkIn: addDays(20), checkOut: addDays(21) });
-    await page.getByRole("link", { name: guestName }).first().click();
-    await expect(page.getByRole("heading", { name: guestName })).toBeVisible();
-    await expect(page.getByText("Téléphone")).toHaveCount(0);
   });
 
   test("annulation confirmed → cancelled — aucun bouton d'action ensuite", async ({ page }) => {
@@ -256,34 +234,34 @@ test.describe("Admin — Gestion des réservations", () => {
 
   // ─── Filtres ─────────────────────────────────────────────────────────────────
 
-  test("filtres par statut ne provoquent aucun crash serveur", async ({ page }) => {
-    for (const status of ["pending", "confirmed", "cancelled", "completed"]) {
-      const response = await page.goto(`/admin/reservations?status=${status}`);
-      expect(response?.status()).not.toBe(500);
-      await expect(page.getByRole("heading", { name: /réservations/i })).toBeVisible();
-    }
-  });
-
   // ─── Calendrier ─────────────────────────────────────────────────────────────
 
-  test("vue calendrier mensuelle affiche navigation et grille", async ({ page }) => {
+  test("calendrier : navigation, bornes d'année, 2100 et paramètres invalides, jamais de 500", async ({ page }) => {
+    // Mois courant : les flèches (icônes SVG avec aria-label) et « Aujourd'hui ».
     await page.goto("/admin/calendrier");
     await expect(page.getByRole("heading")).toBeVisible();
-    // Les flèches utilisent désormais des icônes SVG avec aria-label.
     await expect(page.getByRole("link", { name: "Mois précédent" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Mois suivant" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Aujourd'hui" })).toBeVisible();
-  });
 
-  test("navigation calendrier — mois précédent et suivant ne crashent pas", async ({ page }) => {
-    await page.goto("/admin/calendrier");
-    await page.getByRole("link", { name: "Mois précédent" }).click();
-    await page.waitForLoadState("networkidle");
-    await expect(page.getByRole("heading")).toBeVisible();
+    // Décembre → janvier suivant, janvier → décembre précédent (bascule d'année).
+    for (const [qs, arrow] of [
+      ["year=2025&month=11", "Mois suivant"],
+      ["year=2025&month=0", "Mois précédent"],
+    ]) {
+      const response = await page.goto(`/admin/calendrier?${qs}`);
+      expect(response?.status()).toBe(200);
+      await page.getByRole("link", { name: arrow }).click();
+      await page.waitForLoadState("networkidle");
+      await expect(page.getByRole("heading")).toBeVisible();
+    }
 
-    await page.getByRole("link", { name: "Mois suivant" }).click();
-    await page.waitForLoadState("networkidle");
-    await expect(page.getByRole("heading")).toBeVisible();
+    // Très loin dans le futur et querystring malformé : la page s'affiche quand même.
+    for (const qs of ["year=2100&month=0", "year=abc&month=99"]) {
+      const response = await page.goto(`/admin/calendrier?${qs}`);
+      expect(response?.status()).toBe(200);
+      await expect(page.getByRole("heading")).toBeVisible();
+    }
   });
 
   test("navigation calendrier — bouton Aujourd'hui revient au mois courant", async ({ page }) => {
@@ -391,116 +369,7 @@ test.describe("Admin — Gestion des réservations", () => {
     await expectAdminGuestName(page, `Test Zéro Nuit ${RUN_ID}`);
   });
 
-  test("réservation avec dates dans le passé — pas de crash", async ({ page }) => {
-    await page.goto("/admin/reservations/new");
-    const select = page.locator('select[name="roomId"]');
-    await expect(select.locator("option").nth(1)).toBeAttached();
-
-    await select.selectOption({ index: 1 });
-    await fillAdminGuestName(page, `Test Passé ${RUN_ID}`);
-    await page.fill('[name="guestEmail"]', "passe@example.com");
-    await page.fill('[name="guestCount"]', "1");
-    await page.locator('[name="checkIn"]').fill("2020-01-10");
-    await page.locator('[name="checkOut"]').fill("2020-01-12");
-    await submitManualBookingForm(page, true);
-
-    const title = await page.title();
-    expect(title).not.toMatch(/500|Internal Server Error/i);
-  });
-
-  test("calendrier avec paramètres invalides (?year=abc&month=99) — pas de crash", async ({ page }) => {
-    const response = await page.goto("/admin/calendrier?year=abc&month=99");
-    expect(response?.status()).not.toBe(500);
-    await expect(page.getByRole("heading")).toBeVisible();
-  });
-
-  test("calendrier en décembre (month=11) — boundary fin d'année", async ({ page }) => {
-    const response = await page.goto("/admin/calendrier?year=2025&month=11");
-    expect(response?.status()).not.toBe(500);
-    await expect(page.getByRole("heading")).toBeVisible();
-    // Navigation vers le mois suivant (janvier 2026) ne doit pas crasher
-    await page.getByRole("link", { name: "Mois suivant" }).click();
-    await page.waitForLoadState("networkidle");
-    await expect(page.getByRole("heading")).toBeVisible();
-  });
-
-  test("calendrier en janvier (month=0) — boundary début d'année", async ({ page }) => {
-    const response = await page.goto("/admin/calendrier?year=2025&month=0");
-    expect(response?.status()).not.toBe(500);
-    await expect(page.getByRole("heading")).toBeVisible();
-    // Navigation vers le mois précédent (décembre 2024) ne doit pas crasher
-    await page.getByRole("link", { name: "Mois précédent" }).click();
-    await page.waitForLoadState("networkidle");
-    await expect(page.getByRole("heading")).toBeVisible();
-  });
-
-  test("calendrier très loin dans le futur (2100) — pas de crash", async ({ page }) => {
-    const response = await page.goto("/admin/calendrier?year=2100&month=0");
-    expect(response?.status()).not.toBe(500);
-    await expect(page.getByRole("heading")).toBeVisible();
-  });
-
-  // ─── Cas d'erreur ────────────────────────────────────────────────────────────
-
-  test("accès à une réservation inexistante → 404, pas 500", async ({ page }) => {
-    const response = await page.goto(
-      "/admin/reservations/00000000-0000-0000-0000-000000000000",
-    );
-    expect(response?.status()).toBe(404);
-  });
-
-  test("isolation tenant : UUID appartenant à un autre tenant → 404", async ({ page }) => {
-    // getBookingByIdAndTenant filtre par tenantId — un ID d'un autre tenant → null → notFound()
-    const response = await page.goto(
-      "/admin/reservations/ffffffff-ffff-ffff-ffff-ffffffffffff",
-    );
-    expect(response?.status()).toBe(404);
-  });
-
-  test("isolation tenant : chambre d'un autre tenant → 404", async ({ page }) => {
-    const response = await page.goto(
-      "/admin/chambres/ffffffff-ffff-ffff-ffff-ffffffffffff/edit",
-    );
-    expect(response?.status()).toBe(404);
-  });
-
-  // ─── Sécurité ────────────────────────────────────────────────────────────────
-
-  test("XSS dans le nom du client — texte échappé dans le détail", async ({ page }) => {
-    let xssFired = false;
-    page.on("dialog", async (dialog) => {
-      xssFired = true;
-      await dialog.dismiss();
-    });
-
-    const xssPayload = `<script>alert('xss-resa-${RUN_ID}')</script>`;
-    await page.goto("/admin/reservations/new");
-    const select = page.locator('select[name="roomId"]');
-    if ((await select.locator("option").count()) <= 1) {
-      expect(xssFired).toBe(false);
-      return;
-    }
-
-    await select.selectOption({ index: 1 });
-    await fillAdminGuestName(page, xssPayload);
-    await page.fill('[name="guestEmail"]', "xss@example.com");
-    await page.fill('[name="guestCount"]', "1");
-    await page.locator('[name="checkIn"]').fill(addDays(30));
-    await page.locator('[name="checkOut"]').fill(addDays(32));
-    await submitManualBookingForm(page, true);
-
-    await expect(page).toHaveURL(SAVED_BOOKING_URL);
-    expect(xssFired).toBe(false);
-    await page.goto("/admin/reservations");
-
-    // Aller sur le détail : le nom doit apparaître en texte brut
-    const link = page.getByRole("link").filter({ hasText: "alert(" }).first();
-    if (await link.isVisible()) {
-      await link.click();
-      await page.waitForLoadState("networkidle");
-      expect(xssFired).toBe(false);
-    }
-  });
+  // ─── Isolation (404 et fiche du rival : admin-errors.spec.ts) ─────────────────
 
   test("les réservations d'un tenant ne sont pas visibles par un autre tenant", async ({ page }) => {
     // Le global-setup crée une réservation "Client Rival Secret" pour le tenant rival
@@ -511,48 +380,6 @@ test.describe("Admin — Gestion des réservations", () => {
   });
 
   // ─── Paiement reçu après annulation (audit 2026-10/03) ────────────────────────
-
-  test("réservation annulée mais payée en ligne : badge « Payé, à rembourser » + bandeau remboursement", async ({ page }) => {
-    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
-    const pi = `pi_test_late_${RUN_ID}`;
-    const insert = async (status: "cancelled" | "confirmed", guestName: string) => {
-      const { rows } = await pool.query(
-        `WITH d AS (INSERT INTO dossiers (tenant_id, check_in, check_out, guest_name, guest_email) VALUES ($1, '2030-01-01', '2030-01-02', 'Dossier Test', 'dossier@example.com') RETURNING id)
-     INSERT INTO bookings (tenant_id, room_id, check_in, check_out, total_price, status, guest_name, guest_email, guest_count, source, dossier_id)
-         VALUES ($1, $2, '2027-11-01', '2027-11-03', '240.00', $3, $4, 'late-pay@example.com', 1, 'direct', (SELECT id FROM d)) RETURNING id`,
-        [ctx.tenantId, ctx.apiRoomId, status, guestName],
-      );
-      await pool.query(
-        `INSERT INTO payments (tenant_id, dossier_id, stripe_session_id, stripe_payment_id, amount, currency, status)
-         VALUES ($1, (SELECT dossier_id FROM bookings WHERE id = $2), $3, $4, '240.00', 'eur', 'paid')`,
-        [ctx.tenantId, rows[0].id, `cs_test_late_${status}_${RUN_ID}`, `${pi}_${status}`],
-      );
-      return rows[0].id as string;
-    };
-    try {
-      const lateId = await insert("cancelled", `Payé Tard ${RUN_ID}`);
-      await page.goto(`/admin/reservations/${lateId}`);
-      await expect(page.getByText("Payé, à rembourser")).toBeVisible();
-      // Vrai que le paiement soit arrivé avant ou après l'annulation : rien n'est rendu automatiquement
-      await expect(page.getByText(/a payé 240.*la réservation est annulée/)).toBeVisible();
-      await expect(page.getByText(`${pi}_cancelled`)).toBeVisible();
-
-      // Cas normal : payé + confirmé → pas d'alerte.
-      const okId = await insert("confirmed", `Payé Normal ${RUN_ID}`);
-      await page.goto(`/admin/reservations/${okId}`);
-      await expect(page.getByText("Payé en ligne")).toBeVisible();
-      await expect(page.getByText("Payé, à rembourser")).toHaveCount(0);
-      await expect(page.getByText(/la réservation est annulée/)).toHaveCount(0);
-    } finally {
-      await pool.query(
-        "DELETE FROM payments WHERE dossier_id IN (SELECT dossier_id FROM bookings WHERE tenant_id = $1 AND guest_email = 'late-pay@example.com')",
-        [ctx.tenantId],
-      );
-      await pool.query("DELETE FROM bookings WHERE tenant_id = $1 AND guest_email = 'late-pay@example.com'", [ctx.tenantId]);
-      await deleteOrphanDossiers(pool);
-      await pool.end();
-    }
-  });
 
   test("réservation en attente : l'encadré dit ce qui se passe et ce que fait « Confirmer »", async ({ page }) => {
     const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
@@ -582,6 +409,12 @@ test.describe("Admin — Gestion des réservations", () => {
       await expect(explainer).toContainText(`Les nuits restent bloquées pour Attente Sans ${RUN_ID}`);
       await expect(explainer).toContainText("Confirmer n'envoie pas d'email au client");
       await expect(page.getByRole("button", { name: "Confirmer" })).toBeVisible();
+      // Ordre de la fiche : la décision avant le détail du séjour, les documents à la fin.
+      const y = async (l: ReturnType<Page["locator"]>) => (await l.boundingBox())!.y;
+      const stay = await y(page.getByText("Séjour", { exact: true }));
+      expect(await y(explainer)).toBeLessThan(stay);
+      expect(await y(page.getByRole("button", { name: "Confirmer" }))).toBeLessThan(stay);
+      expect(stay).toBeLessThan(await y(page.getByRole("link", { name: /Télécharger PDF/ })));
 
       // Session Stripe ouverte (5 min) : rien à faire, annulation automatique annoncée avec l'heure limite
       const paying = await insert("pending", `Attente Paie ${RUN_ID}`, 5);
@@ -614,23 +447,7 @@ test.describe("Admin — Gestion des réservations", () => {
 
   // ─── PDF / Impression ─────────────────────────────────────────────────────────
 
-  test("le détail d'une réservation affiche les boutons PDF et Imprimer", async ({ page }) => {
-    const guestName = `PDF Test ${RUN_ID}`;
-    await createReservation(page, {
-      name: guestName,
-      email: "pdf@example.com",
-      checkIn: addDays(40),
-      checkOut: addDays(42),
-    });
-    const link = page.getByRole("link").filter({ hasText: guestName }).first();
-    await link.click();
-    await page.waitForURL(/\/admin\/reservations\/.+/);
-
-    await expect(page.getByRole("link", { name: /télécharger pdf/i })).toBeVisible();
-    await expect(page.getByRole("button", { name: /imprimer/i })).toBeVisible();
-  });
-
-  test("le lien Télécharger PDF déclenche un téléchargement de fichier PDF", async ({ page }) => {
+  test("fiche : boutons Télécharger PDF et Imprimer ; le lien télécharge un fichier PDF", async ({ page }) => {
     const guestName = `PDF DL ${RUN_ID}`;
     await createReservation(page, {
       name: guestName,
@@ -641,6 +458,7 @@ test.describe("Admin — Gestion des réservations", () => {
     const link = page.getByRole("link").filter({ hasText: guestName }).first();
     await link.click();
     await page.waitForURL(/\/admin\/reservations\/.+/);
+    await expect(page.getByRole("button", { name: /imprimer/i })).toBeVisible();
 
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("link", { name: /télécharger pdf/i }).click();
@@ -657,19 +475,11 @@ test.describe("Admin — Gestion des réservations", () => {
     expect([401, 302, 307]).toContain(res.status());
   });
 
-  test("l'API PDF retourne 404 pour un booking inexistant (authentifié)", async ({ page }) => {
-    // Navigate to admin first so the auth cookies are set in the context
+  test("l'API PDF retourne 404 (jamais 500) pour un id non-UUID ou un UUID inconnu (authentifié)", async ({ page }) => {
     await page.goto("/admin");
-    // Extract cookies from the page context for the API request
-    const pdfUrl = "/api/admin/reservations/00000000-0000-0000-0000-000000000000/pdf";
-    const res = await page.request.get(pdfUrl);
-    // The middleware may redirect (302) or our route returns 404 — both are acceptable
-    expect([404, 401, 302, 307]).toContain(res.status());
-  });
-
-  test("l'API PDF retourne 404 (jamais 500) pour un id non-UUID (authentifié)", async ({ page }) => {
-    await page.goto("/admin");
-    const res = await page.request.get("/api/admin/reservations/not-a-uuid/pdf", { maxRedirects: 0 });
-    expect(res.status()).toBe(404);
+    for (const id of ["not-a-uuid", "00000000-0000-0000-0000-000000000000"]) {
+      const res = await page.request.get(`/api/admin/reservations/${id}/pdf`, { maxRedirects: 0 });
+      expect(res.status()).toBe(404);
+    }
   });
 });

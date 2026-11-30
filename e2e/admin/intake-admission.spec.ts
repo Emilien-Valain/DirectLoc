@@ -45,45 +45,8 @@ async function submitManualBooking(
 test.describe("Admin — Admission des réservations (admitBooking)", () => {
   // ─── Thread #1 : overlap manuel ───────────────────────────────────────────────
 
-  test("« Forcer » n'est pas proposé avant un conflit", async ({ page }) => {
-    await page.goto("/admin/reservations/new");
-    await expect(page.locator('select[name="roomId"]')).toBeVisible();
-    await expect(page.locator('input[name="force"]')).toHaveCount(0);
-  });
-
-  test("réservation manuelle sur des dates occupées est refusée sans « Forcer »", async ({ page }) => {
-    const email = `nobrute-${RUN_ID}@example.com`;
-    // Occupe [2027-03-01, 2027-03-05) sur la chambre API
-    const blockId = await insertManualBlock({
-      tenantId: ctx.tenantId,
-      roomId: ctx.apiRoomId,
-      startDate: new Date(fd("2027-03-01") + "T00:00:00.000Z"),
-      endDate: new Date(fd("2027-03-05") + "T00:00:00.000Z"),
-      recurring: false,
-    });
-
-    try {
-      await submitManualBooking(page, {
-        name: `Sans Force ${RUN_ID}`,
-        email,
-        checkIn: fd("2027-03-02"),
-        checkOut: fd("2027-03-04"), // chevauche le blocage
-      });
-
-      // Conflit expliqué dans le formulaire, saisie conservée, override proposé seulement maintenant
-      await expect(page.getByText("Ces dates chevauchent")).toBeVisible();
-      await expectAdminGuestName(page, `Sans Force ${RUN_ID}`);
-      await expect(page.locator('[name="roomId"]')).toHaveValue(ctx.apiRoomId);
-      await expect(page.locator('input[name="force"]')).toBeVisible();
-
-      // Rejet : pas de redirection vers la liste, et la résa n'est pas créée
-      await page.goto("/admin/reservations");
-      await expect(page.getByText(`Sans Force ${RUN_ID}`)).not.toBeVisible();
-    } finally {
-      await deleteManualBlock(blockId);
-      await deleteBookingsByEmail(ctx.tenantId, email); // au cas où (ne devrait rien supprimer)
-    }
-  });
+  // Refus sans « Forcer » (conflit nommé, saisie conservée, rien créé, case proposée seulement
+  // après le conflit) : reservation-edit.spec.ts « forcer sur un séjour / un blocage manuel ».
 
   test("réservation manuelle sur des dates occupées est acceptée avec « Forcer »", async ({ page }) => {
     const email = `force-${RUN_ID}@example.com`;
@@ -171,11 +134,8 @@ test.describe("Admin — Admission des réservations (admitBooking)", () => {
 
   // ─── Isolation multi-tenant (ownership) ───────────────────────────────────────
 
-  // L'UI ne liste que les chambres du tenant : impossible de POSTer un roomId
-  // étranger via le formulaire. La garde d'ownership de admitBooking (« Chambre
-  // introuvable » sur tenant/roomId dépareillés) est exercée côté public par
-  // e2e/public/availability.spec.ts (isolation multi-tenant) et au niveau du seam.
-  test.skip("réservation manuelle sur la chambre d'un autre tenant est refusée (non POSTable via l'UI)", async () => {});
+  // Pas de test ici : l'UI ne liste que les chambres du tenant, un roomId étranger n'est pas POSTable
+  // via le formulaire. La garde d'ownership est exercée par e2e/public/availability.spec.ts.
 
   // ─── Concurrence : verrou d'admission par chambre ─────────────────────────────
 

@@ -13,19 +13,12 @@ import { deleteOrphanDossiers, insertDossier } from "../helpers/dossier";
  */
 
 test.describe("Cron — Booking emails", () => {
-  test("endpoint sans Authorization → 401 ou 500 (si CRON_SECRET non configuré)", async ({ request }) => {
-    const res = await request.get("/api/cron/booking-emails");
-    // 401 si CRON_SECRET configuré, 500 si non configuré
-    expect([401, 500]).toContain(res.status());
-  });
-
-  test("endpoint avec mauvais secret → 401 ou 500", async ({ request }) => {
-    const res = await request.get("/api/cron/booking-emails", {
-      headers: { Authorization: "Bearer mauvais-secret" },
-    });
-    expect([401, 500]).toContain(res.status());
-    // Dans tous les cas, pas de 200
-    expect(res.status()).not.toBe(200);
+  test("endpoint sans Authorization ou avec un mauvais secret → 401", async ({ request }) => {
+    // CRON_SECRET est toujours posé par playwright.config.ts : 401 strict (500 = secret absent = régression)
+    for (const headers of [undefined, { Authorization: "Bearer mauvais-secret" }]) {
+      const res = await request.get("/api/cron/booking-emails", headers ? { headers } : undefined);
+      expect(res.status()).toBe(401);
+    }
   });
 
   test("endpoint avec bon secret → 200 et JSON valide", async ({ request }) => {

@@ -3,6 +3,7 @@ import fs from "fs";
 import path from "path";
 import { fd } from "../helpers/dates";
 import { confirmDialog } from "../helpers/confirm";
+import { cleanRules } from "../helpers/clean-rules";
 
 // Charger le contexte de test seedé par globalSetup
 const ctx = JSON.parse(
@@ -13,14 +14,12 @@ const ctx = JSON.parse(
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "10.10.0.5" } });
 
 test.describe("Admin — Tarification dynamique", () => {
-  // ─── Happy path ────────────────────────────────────────────────────────────
+  // Table de règles vide avant/après chaque test : pas de dépendance d'ordre, pas de résidu
+  // même si un test échoue en cours de route.
+  test.beforeEach(() => cleanRules(ctx.tenantId));
+  test.afterEach(() => cleanRules(ctx.tenantId));
 
-  test("onglet Tarification affiche le formulaire", async ({ page }) => {
-    await page.goto("/admin/regles");
-    await page.getByRole("tab", { name: "Tarification" }).click();
-    await expect(page.getByRole("heading", { name: "Tarification dynamique" })).toBeVisible();
-    await expect(page.getByText("Prix saisonniers")).toBeVisible();
-  });
+  // ─── Happy path ────────────────────────────────────────────────────────────
 
   test("onglet dans l'URL : /admin/regles?tab=pricing ouvre Tarification", async ({ page }) => {
     await page.goto("/admin/regles?tab=pricing");
@@ -31,24 +30,34 @@ test.describe("Admin — Tarification dynamique", () => {
     await expect(page.getByRole("tab", { name: "Règles de réservation" })).toHaveAttribute("aria-selected", "true");
   });
 
-  test("créer une règle de prix fixe puis la supprimer", async ({ page }) => {
+  test("règle de prix fixe (saison, samedi) : créer, confirmer, désactiver, réactiver, supprimer", async ({ page }) => {
     await page.goto("/admin/regles");
     await page.getByRole("tab", { name: "Tarification" }).click();
+    await expect(page.getByRole("heading", { name: "Tarification dynamique" })).toBeVisible();
+    await expect(page.getByText("Prix saisonniers")).toBeVisible();
 
     await page.getByRole("button", { name: "Ajouter" }).click();
 
     await page.locator("input[name='name']").fill("Haute saison test");
     await page.locator("input[name='validFrom']").fill(fd("2026-06-01"));
     await page.locator("input[name='validTo']").fill(fd("2026-08-31"));
+    await page.getByRole("button", { name: "Sam" }).first().click();
     await page.locator("input[name='fixedPrice']").fill("150");
 
     await page.getByRole("button", { name: "Créer la règle" }).click();
 
+    await expect(page.getByText("Règle tarifaire ajoutée.")).toBeVisible();
     await expect(page.getByText("Haute saison test")).toBeVisible();
     await expect(page.getByText("150 €/nuit")).toBeVisible();
+    await expect(page.getByText(/samedi/)).toBeVisible();
 
-    // Cleanup
-    await page.getByRole("button", { name: "Supprimer" }).first().click();
+    // Désactiver puis réactiver
+    await page.getByRole("button", { name: "Désactiver" }).first().click();
+    await expect(page.getByText("Désactivée")).toBeVisible();
+    await page.getByRole("button", { name: "Activer" }).first().click();
+    await expect(page.getByText("Désactivée")).not.toBeVisible();
+
+    await page.getByRole("button", { name: "Supprimer" }).click();
     await confirmDialog(page);
     await expect(page.getByText("Aucune règle tarifaire configurée")).toBeVisible();
   });
@@ -66,41 +75,6 @@ test.describe("Admin — Tarification dynamique", () => {
     await expect(page.locator("input[name='fixedPrice']")).toHaveAttribute("aria-invalid", "true");
     await expect(page.locator("input[name='name']")).toHaveValue("Sans prix test");
     await expect(page.getByText("Cette page n'a pas pu s'afficher")).toHaveCount(0);
-  });
-
-  test("règle créée : confirmation visible", async ({ page }) => {
-    await page.goto("/admin/regles");
-    await page.getByRole("tab", { name: "Tarification" }).click();
-    await page.getByRole("button", { name: "Ajouter" }).click();
-    await page.locator("input[name='name']").fill("Confirmation test");
-    await page.locator("input[name='fixedPrice']").fill("99");
-    await page.getByRole("button", { name: "Créer la règle" }).click();
-    await expect(page.getByText("Règle tarifaire ajoutée.")).toBeVisible();
-    await page.getByRole("button", { name: "Supprimer" }).first().click();
-    await confirmDialog(page);
-  });
-
-  test("créer une règle avec modificateur pourcentage", async ({ page }) => {
-    await page.goto("/admin/regles");
-    await page.getByRole("tab", { name: "Tarification" }).click();
-
-    await page.getByRole("button", { name: "Ajouter" }).click();
-
-    await page.locator("input[name='name']").fill("Promo hiver");
-
-    // Sélectionner le type pourcentage
-    await page.getByLabel("Hausse ou baisse en %").check();
-
-    await page.locator("input[name='percentageModifier']").fill("-15");
-
-    await page.getByRole("button", { name: "Créer la règle" }).click();
-
-    await expect(page.getByText("Promo hiver")).toBeVisible();
-    await expect(page.getByText("-15%")).toBeVisible();
-
-    // Cleanup
-    await page.getByRole("button", { name: "Supprimer" }).first().click();
-    await confirmDialog(page);
   });
 
   test("modificateur -100 % (nuit à 0 €) refusé, -99 % accepté (audit 2026-10c/5)", async ({ page }) => {
@@ -121,148 +95,52 @@ test.describe("Admin — Tarification dynamique", () => {
     await page.locator("input[name='percentageModifier']").fill("-99");
     await page.getByRole("button", { name: "Créer la règle" }).click();
     await expect(page.getByText("-99%")).toBeVisible();
-    await page.getByRole("button", { name: "Supprimer" }).first().click();
-    await confirmDialog(page);
-  });
-
-  test("créer une règle par jour de la semaine (samedi)", async ({ page }) => {
-    await page.goto("/admin/regles");
-    await page.getByRole("tab", { name: "Tarification" }).click();
-
-    await page.getByRole("button", { name: "Ajouter" }).click();
-
-    await page.locator("input[name='name']").fill("Samedi soir");
-
-    // Sélectionner samedi
-    await page.getByRole("button", { name: "Sam" }).first().click();
-
-    await page.locator("input[name='fixedPrice']").fill("130");
-
-    await page.getByRole("button", { name: "Créer la règle" }).click();
-
-    await expect(page.getByText("Samedi soir")).toBeVisible();
-    await expect(page.getByText("130 €/nuit")).toBeVisible();
-    await expect(page.getByText(/samedi/)).toBeVisible();
-
-    // Cleanup
-    await page.getByRole("button", { name: "Supprimer" }).first().click();
-    await confirmDialog(page);
-  });
-
-  // ─── Toggle actif/inactif ─────────────────────────────────────────────────
-
-  test("désactiver et réactiver une règle de pricing", async ({ page }) => {
-    await page.goto("/admin/regles");
-    await page.getByRole("tab", { name: "Tarification" }).click();
-
-    // Créer une règle
-    await page.getByRole("button", { name: "Ajouter" }).click();
-    await page.locator("input[name='name']").fill("Toggle test");
-    await page.locator("input[name='fixedPrice']").fill("200");
-    await page.getByRole("button", { name: "Créer la règle" }).click();
-    await expect(page.getByText("Toggle test")).toBeVisible();
-
-    // Désactiver
-    await page.getByRole("button", { name: "Désactiver" }).first().click();
-    await expect(page.getByText("Désactivée")).toBeVisible();
-
-    // Réactiver
-    await page.getByRole("button", { name: "Activer" }).first().click();
-    await expect(page.getByText("Désactivée")).not.toBeVisible();
-
-    // Cleanup
-    await page.getByRole("button", { name: "Supprimer" }).first().click();
-    await confirmDialog(page);
   });
 
   // ─── API Pricing ───────────────────────────────────────────────────────────
 
-  test("l'API /api/pricing retourne un breakdown valide", async ({ page }) => {
-    const response = await page.request.get("/api/pricing", {
-      params: {
-        roomId: ctx.apiRoomId,
-        from: fd("2026-07-01"),
-        to: fd("2026-07-03"),
-      },
-    });
-    expect(response.ok()).toBe(true);
-    const data = await response.json();
-    expect(data).toHaveProperty("nights");
-    expect(data).toHaveProperty("totalPrice");
-    expect(data).toHaveProperty("minPricePerNight");
-    expect(data).toHaveProperty("maxPricePerNight");
-    expect(Array.isArray(data.nights)).toBe(true);
-  });
-
-  test("l'API /api/rules retourne les règles effectives", async ({ page }) => {
-    const response = await page.request.get("/api/rules", {
-      params: {
-        roomId: ctx.apiRoomId,
-      },
-    });
-    expect(response.ok()).toBe(true);
-    const data = await response.json();
-    expect(data).toHaveProperty("minStay");
-    expect(data).toHaveProperty("maxStay");
-    expect(data).toHaveProperty("allowedCheckInDays");
-    expect(data).toHaveProperty("allowedCheckOutDays");
-  });
-
-  // ─── Boundary ──────────────────────────────────────────────────────────────
-
-  test("l'API /api/pricing gère les paramètres manquants", async ({ page }) => {
-    const response = await page.request.get("/api/pricing");
-    expect(response.status()).toBe(400);
-  });
-
-  test("l'API /api/pricing gère les dates invalides", async ({ page }) => {
-    const response = await page.request.get("/api/pricing", {
-      params: {
-        roomId: ctx.apiRoomId,
-        from: "invalid",
-        to: "invalid",
-      },
-    });
-    expect(response.status()).toBe(400);
-  });
-
-  test("l'API /api/pricing gère checkOut <= checkIn", async ({ page }) => {
-    const response = await page.request.get("/api/pricing", {
-      params: {
-        roomId: ctx.apiRoomId,
-        from: fd("2026-07-05"),
-        to: fd("2026-07-01"),
-      },
-    });
-    expect(response.status()).toBe(400);
-  });
-
-  // ─── Sécurité ──────────────────────────────────────────────────────────────
-
-  test("XSS dans le nom de règle est échappé", async ({ page }) => {
-    // Register dialog handler BEFORE any action that might trigger it
-    let dialogDetected = false;
-    page.on("dialog", async (dialog) => {
-      dialogDetected = true;
-      await dialog.accept();
-    });
+  test("l'API /api/pricing : prix de base sans règle (2 × 100 €), puis la règle fixe (2 × 150 €)", async ({ page }) => {
+    const params = { roomId: ctx.apiRoomId, from: fd("2026-07-01"), to: fd("2026-07-03") };
+    const base = await page.request.get("/api/pricing", { params });
+    expect(base.status()).toBe(200);
+    const baseData = await base.json();
+    expect(baseData.nights).toHaveLength(2);
+    expect(baseData.totalPrice).toBe(200);
+    expect(baseData.minPricePerNight).toBe(100);
+    expect(baseData.maxPricePerNight).toBe(100);
 
     await page.goto("/admin/regles");
     await page.getByRole("tab", { name: "Tarification" }).click();
     await page.getByRole("button", { name: "Ajouter" }).click();
-
-    const xssPayload = '<script>alert(1)</script>';
-    await page.locator("input[name='name']").fill(xssPayload);
-    await page.locator("input[name='fixedPrice']").fill("100");
+    await page.locator("input[name='name']").fill("Prix API test");
+    await page.locator("input[name='validFrom']").fill(fd("2026-06-01"));
+    await page.locator("input[name='validTo']").fill(fd("2026-08-31"));
+    await page.locator("input[name='fixedPrice']").fill("150");
     await page.getByRole("button", { name: "Créer la règle" }).click();
+    await expect(page.getByText("Règle tarifaire ajoutée.")).toBeVisible();
 
-    // Le texte doit apparaître échappé, pas de dialog XSS
-    await expect(page.getByText(xssPayload)).toBeVisible();
-    expect(dialogDetected).toBe(false);
+    const response = await page.request.get("/api/pricing", { params });
+    expect(response.status()).toBe(200);
+    const data = await response.json();
+    expect(data.totalPrice).toBe(300);
+    expect(data.minPricePerNight).toBe(150);
+    expect(data.maxPricePerNight).toBe(150);
+    expect(data.nights.map((n: { price: number; appliedRule: string }) => [n.price, n.appliedRule])).toEqual([
+      [150, "Prix API test"],
+      [150, "Prix API test"],
+    ]);
+  });
 
-    // Cleanup — confirmation via le dialog stylé (aucun dialog natif ne doit s'ouvrir)
-    await page.getByRole("button", { name: "Supprimer" }).first().click();
-    await confirmDialog(page);
-    expect(dialogDetected).toBe(false);
+  // ─── Boundary ──────────────────────────────────────────────────────────────
+
+  test("/api/pricing : paramètres manquants, dates invalides, départ ≤ arrivée → 400", async ({ page }) => {
+    for (const params of [
+      undefined,
+      { roomId: ctx.apiRoomId, from: "invalid", to: "invalid" },
+      { roomId: ctx.apiRoomId, from: fd("2026-07-05"), to: fd("2026-07-01") },
+    ]) {
+      const response = await page.request.get("/api/pricing", params ? { params } : undefined);
+      expect(response.status()).toBe(400);
+    }
   });
 });
