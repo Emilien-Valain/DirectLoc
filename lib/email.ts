@@ -2,6 +2,7 @@ import nodemailer from "nodemailer";
 import type { TenantConfig } from "@/lib/tenant-context";
 import { isDemoTenant } from "@/lib/demo";
 import { emailVariables, fillTemplate, type EmailTemplateContext } from "@/lib/email-template";
+import { icalErrorLabel } from "@/lib/ical-error-labels";
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
@@ -784,6 +785,77 @@ export async function sendRefundFailedAlert(data: {
     tenantId: data.tenantId,
     to: adminEmail,
     subject: `Remboursement de ${amount} € échoué (${guestName})`,
+    html: renderEmailLayout({ hotelName, config }, body),
+    hotelName: `DirectLoc`,
+  });
+}
+
+/**
+ * Alerte admin : un bloc Airbnb/Booking (iCal) chevauche une réservation directe active.
+ * Une seule fois par couple bloc/réservation (réservé par `ical_blocks.alerted_booking_id`).
+ */
+export async function sendIcalConflictAlert(data: {
+  tenantId: string;
+  adminEmail: string;
+  hotelName: string;
+  config?: TenantConfig;
+  roomName: string;
+  sourceName: string;
+  summary: string | null;
+  blockStart: Date;
+  blockEnd: Date;
+  guestName: string;
+  checkIn: Date;
+  checkOut: Date;
+  bookingUrl: string;
+}) {
+  const { hotelName, config, adminEmail, roomName, sourceName, guestName } = data;
+  const body = `
+<h2 style="margin: 0 0 16px 0; font-size: 22px; font-weight: 600; color: #b42318;">Double r&eacute;servation : ${escapeHtml(roomName)}</h2>
+<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6;">
+  Le calendrier <strong>${escapeHtml(sourceName)}</strong> bloque ${escapeHtml(roomName)} du ${formatDate(data.blockStart)} au ${formatDate(data.blockEnd)}${data.summary ? ` (&laquo;&nbsp;${escapeHtml(data.summary)}&nbsp;&raquo;)` : ""},
+  alors que ${escapeHtml(guestName)} a r&eacute;serv&eacute; en direct du ${formatDate(data.checkIn)} au ${formatDate(data.checkOut)}.
+</p>
+<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6;">
+  <strong>&Agrave; faire maintenant</strong> : annulez ou relogez l'une des deux r&eacute;servations (sur ${escapeHtml(sourceName)} ou sur votre site), puis pr&eacute;venez le voyageur concern&eacute;.
+</p>
+<p style="margin: 0 0 16px 0; font-size: 15px;"><a href="${escapeHtml(data.bookingUrl)}">Ouvrir la r&eacute;servation directe</a></p>`;
+  await sendEmail({
+    tenantId: data.tenantId,
+    to: adminEmail,
+    subject: `Double réservation — ${roomName} (${sourceName})`,
+    html: renderEmailLayout({ hotelName, config }, body),
+    hotelName: `DirectLoc`,
+  });
+}
+
+/** Alerte admin : une source iCal échoue 3 fois d'affilée (envoyée une fois, au 3e échec). */
+export async function sendIcalSyncBrokenAlert(data: {
+  tenantId: string;
+  adminEmail: string;
+  hotelName: string;
+  config?: TenantConfig;
+  sourceName: string;
+  roomName: string;
+  category: string;
+  settingsUrl: string;
+}) {
+  const { hotelName, config, adminEmail, sourceName, roomName } = data;
+  const body = `
+<h2 style="margin: 0 0 16px 0; font-size: 22px; font-weight: 600; color: #b42318;">Synchro iCal en panne</h2>
+<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6;">
+  Le calendrier <strong>${escapeHtml(sourceName)}</strong> de ${escapeHtml(roomName)} n'a pas pu &ecirc;tre lu trois fois de suite :
+  ${escapeHtml(icalErrorLabel(data.category))}
+  Tant que c'est le cas, une nouvelle r&eacute;servation faite sur cette plateforme ne bloque pas votre site.
+</p>
+<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6;">
+  <strong>&Agrave; v&eacute;rifier</strong> : que l'annonce existe toujours, que le lien iCal n'a pas &eacute;t&eacute; r&eacute;g&eacute;n&eacute;r&eacute; (recopiez-le depuis la plateforme), et qu'il s'ouvre bien dans un navigateur.
+</p>
+<p style="margin: 0 0 16px 0; font-size: 15px;"><a href="${escapeHtml(data.settingsUrl)}">Voir les calendriers externes</a></p>`;
+  await sendEmail({
+    tenantId: data.tenantId,
+    to: adminEmail,
+    subject: `Synchro iCal en panne — ${sourceName} (${roomName})`,
     html: renderEmailLayout({ hotelName, config }, body),
     hotelName: `DirectLoc`,
   });

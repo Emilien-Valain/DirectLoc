@@ -13,6 +13,7 @@ import {
   saveLines,
 } from "@/lib/booking-intake";
 import { createDossier } from "@/lib/dossiers";
+import { syncBeforeSale } from "@/lib/ical-sync";
 import { resolveVia } from "@/lib/network";
 import { formatShare, parseShare } from "@/lib/network-geo";
 import { acceptedTermsFor } from "@/lib/legal-settings";
@@ -77,6 +78,9 @@ export async function createBookingPublic(
 
   const checkIn = new Date(data.checkIn + "T00:00:00.000Z");
   const checkOut = new Date(data.checkOut + "T00:00:00.000Z");
+
+  // Calendriers Airbnb/Booking relus juste avant (hors transaction) : l'admission voit leurs dernières réservations.
+  await syncBeforeSale(tenantId, [roomId]);
 
   // Admission : résout+autorise la chambre, contrôle dispo + règles, calcule le
   // prix et insère le booking pending sous verrou (pas de double booking).

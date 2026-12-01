@@ -17,6 +17,7 @@ import {
   StatusBanner,
 } from "@/components/admin/ui";
 import { Icon } from "@/components/admin/icons";
+import { icalErrorLabel } from "@/lib/ical-error-labels";
 
 type Room = { id: string; name: string };
 
@@ -28,6 +29,8 @@ type IcalSource = {
   roomId: string;
   roomName: string;
   lastSyncAt: string | null;
+  lastError: string | null;
+  failureCount: number;
 };
 
 function CopyButton({ text }: { text: string }) {
@@ -248,9 +251,11 @@ export default function IcalSourcesSection({
                             style={{
                               width: 8,
                               height: 8,
-                              background: src.active
-                                ? "#16A34A"
-                                : "var(--admin-border)",
+                              background: !src.active
+                                ? "var(--admin-border)"
+                                : src.failureCount > 0
+                                  ? "#B91C1C"
+                                  : "#16A34A",
                             }}
                           />
                           <div className="min-w-0">
@@ -285,6 +290,17 @@ export default function IcalSourcesSection({
                                     timeZone: "Europe/Paris",
                                   },
                                 )}
+                              </p>
+                            )}
+                            {src.failureCount > 0 && (
+                              <p
+                                data-ical-error={src.lastError ?? "other"}
+                                className="text-[12px] font-semibold mt-0.5"
+                                style={{ color: "#B91C1C" }}
+                              >
+                                Échec de synchro ({src.failureCount}{" "}
+                                {src.failureCount > 1 ? "fois de suite" : "fois"}) :{" "}
+                                {icalErrorLabel(src.lastError)}
                               </p>
                             )}
                           </div>

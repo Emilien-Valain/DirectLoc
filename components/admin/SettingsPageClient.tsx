@@ -73,6 +73,8 @@ type IcalSource = {
   roomId: string;
   roomName: string;
   lastSyncAt: string | null;
+  lastError: string | null;
+  failureCount: number;
 };
 
 export default function SettingsPageClient({

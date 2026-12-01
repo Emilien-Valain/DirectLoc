@@ -61,6 +61,8 @@ export default async function ParametresPage() {
       roomId: icalSources.roomId,
       roomName: rooms.name,
       lastSyncAt: icalSources.lastSyncAt,
+      lastError: icalSources.lastError,
+      failureCount: icalSources.failureCount,
     })
     .from(icalSources)
     .innerJoin(rooms, eq(icalSources.roomId, rooms.id))
@@ -93,6 +95,8 @@ export default async function ParametresPage() {
           roomId: s.roomId,
           roomName: s.roomName,
           lastSyncAt: s.lastSyncAt?.toISOString() ?? null,
+          lastError: s.lastError,
+          failureCount: s.failureCount,
         }))}
         hasStripeAccount={!!tenant.stripeAccountId}
         extras={extras}

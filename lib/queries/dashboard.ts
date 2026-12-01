@@ -1,6 +1,6 @@
-import { and, eq, gte, lt, lte, or, inArray, count, sum, asc } from "drizzle-orm";
+import { and, eq, gt, gte, lt, lte, or, inArray, count, sum, asc } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { bookings, icalSources, rooms, tenants } from "@/db/schema";
+import { bookings, icalBlocks, icalSources, rooms, tenants } from "@/db/schema";
 import {
   todayStart,
   tomorrowStart,
@@ -201,8 +201,38 @@ export async function getSetupProgress(tenantId: string) {
 
 // ─── Tout en un ─────────────────────────────────────────────────────────────
 
+/** Doubles réservations en cours : un bloc iCal à venir chevauche une réservation directe active. */
+export async function getIcalConflicts(tenantId: string) {
+  return db
+    .select({
+      blockId: icalBlocks.id,
+      bookingId: bookings.id,
+      guestName: bookings.guestName,
+      checkIn: bookings.checkIn,
+      checkOut: bookings.checkOut,
+      roomName: rooms.name,
+      sourceName: icalSources.name,
+      summary: icalBlocks.summary,
+    })
+    .from(icalBlocks)
+    .innerJoin(
+      bookings,
+      and(
+        eq(bookings.roomId, icalBlocks.roomId),
+        eq(bookings.tenantId, tenantId),
+        inArray(bookings.status, ["pending", "confirmed"]),
+        lt(bookings.checkIn, icalBlocks.end),
+        gt(bookings.checkOut, icalBlocks.start),
+      ),
+    )
+    .innerJoin(rooms, eq(rooms.id, icalBlocks.roomId))
+    .innerJoin(icalSources, eq(icalSources.id, icalBlocks.sourceId))
+    .where(and(eq(icalBlocks.tenantId, tenantId), gt(icalBlocks.end, new Date())))
+    .orderBy(asc(bookings.checkIn));
+}
+
 export async function getDashboardData(tenantId: string) {
-  const [today, week, pendingSoon, channels, occupancy, monthRevenue, setup] = await Promise.all([
+  const [today, week, pendingSoon, channels, occupancy, monthRevenue, setup, icalConflicts] = await Promise.all([
     getTodayMovements(tenantId),
     getWeekMovements(tenantId),
     getPendingSoon(tenantId),
@@ -210,7 +240,8 @@ export async function getDashboardData(tenantId: string) {
     getOccupancyRate(tenantId),
     getMonthRevenue(tenantId),
     getSetupProgress(tenantId),
+    getIcalConflicts(tenantId),
   ]);
 
-  return { today, week, pendingSoon, channels, occupancy, monthRevenue, setup };
+  return { today, week, pendingSoon, channels, occupancy, monthRevenue, setup, icalConflicts };
 }

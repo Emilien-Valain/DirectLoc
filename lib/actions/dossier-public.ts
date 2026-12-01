@@ -15,6 +15,7 @@ import {
 } from "@/lib/booking-intake";
 import { admitRoomsInTx, createDossier, RoomRefused } from "@/lib/dossiers";
 import { acceptedTermsFor } from "@/lib/legal-settings";
+import { syncBeforeSale } from "@/lib/ical-sync";
 import { loadRoomCandidates, type LoadedCandidate } from "@/lib/room-combination-candidates";
 import { ruleReasons, suggestCombination, validateCombination } from "@/lib/room-combination";
 import { combinationErrorMessage, noCombinationMessage } from "@/lib/dossier-messages";
@@ -87,6 +88,9 @@ export async function createDossierPublic(
   // Partage de groupe : revalidé ici, la page de confirmation le revérifie encore.
   const shareParsed = parseShare(formData.get("share"));
   const shareQuery = shareParsed ? `&share=${encodeURIComponent(formatShare(shareParsed))}` : "";
+
+  // Calendriers Airbnb/Booking relus juste avant (hors transaction) : les chambres prises ailleurs sortent des candidates.
+  await syncBeforeSale(tenantId, plan.map((p) => p.roomId));
 
   // 1. La combinaison (chambres libres du tenant, capacités, un adulte par chambre, totaux).
   const candidates = await loadRoomCandidates(tenantId, checkIn, checkOut);

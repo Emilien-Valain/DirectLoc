@@ -3,10 +3,13 @@ import fs from "fs";
 import http from "http";
 import type { AddressInfo } from "net";
 import path from "path";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { icalBlocks, icalSources } from "../../db/schema";
+import { startSmtpSink } from "../helpers/smtp-sink";
+import { mailBody, mailSubject } from "../helpers/mail-body";
+import { insertDossier, deleteOrphanDossiers } from "../helpers/dossier";
 
 /**
  * Spécification : Tests de non-régression > Admin > Synchronisation iCal
@@ -41,7 +44,11 @@ const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL! });
 const db = drizzle(pool);
 let body = ICS;
 let custom: ((res: http.ServerResponse) => void) | null = null;
-const server = http.createServer((_req, res) => {
+// Flux supplémentaires servis par chemin (source de conflit, etc.).
+const feeds = new Map<string, string>();
+const server = http.createServer((req, res) => {
+  const feed = feeds.get(req.url ?? "");
+  if (feed !== undefined) return res.writeHead(200, { "Content-Type": "text/calendar" }).end(feed);
   if (custom) return custom(res);
   res.writeHead(200, { "Content-Type": body === ICS ? "text/calendar" : "text/html" });
   res.end(body);
@@ -237,5 +244,211 @@ test.describe("iCal : upsert par lots", () => {
     expect(await blocks()).toHaveLength(650);
     await sync(page);
     expect(await blocks()).toHaveLength(650);
+  });
+});
+
+// ─── Anti double réservation (santé des sources, flux vide, conflits) ───────
+
+const cal = (events: string[]) => "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + events.join("") + "END:VCALENDAR\r\n";
+const vev = (uid: string, start: string, end: string, summary = "Résa") =>
+  `BEGIN:VEVENT\r\nUID:${uid}\r\nDTSTART;VALUE=DATE:${start}\r\nDTEND;VALUE=DATE:${end}\r\nSUMMARY:${summary}\r\nEND:VEVENT\r\n`;
+const syncNow = async (page: import("@playwright/test").Page) => {
+  const res = await page.request.post("/api/admin/ical-sync");
+  expect(res.ok()).toBeTruthy();
+  return (await res.json()) as { synced: number; errors: number };
+};
+const sourceRow = async () => (await db.select().from(icalSources).where(eq(icalSources.id, sourceId)))[0];
+const resetSource = async () => {
+  custom = null;
+  body = ICS;
+  await db.update(icalSources).set({ failureCount: 0, lastError: null }).where(eq(icalSources.id, sourceId));
+};
+
+test.describe("iCal : flux soudain vide", () => {
+  test.describe.configure({ mode: "serial" });
+  const blocks = () => db.select().from(icalBlocks).where(eq(icalBlocks.sourceId, sourceId));
+  test.beforeEach(async ({ page }) => {
+    await resetSource();
+    await syncNow(page);
+    expect((await blocks()).map((b) => b.uid)).toEqual(["html-guard-test"]);
+  });
+  test.afterEach(resetSource);
+
+  test("un flux vide garde les blocs à venir ; un deuxième flux vide d'affilée les efface", async ({ page }) => {
+    body = cal([]);
+    const first = await syncNow(page);
+    expect(first.errors).toBeGreaterThanOrEqual(1);
+    expect(await blocks()).toHaveLength(1);
+    expect((await sourceRow()).lastError).toBe("empty_suspect");
+
+    await syncNow(page);
+    expect(await blocks()).toHaveLength(0);
+    const after = await sourceRow();
+    expect(after.lastError).toBeNull();
+    expect(after.failureCount).toBe(0);
+  });
+
+  test("flux vide puis flux normal : le soupçon est levé, rien n'est effacé", async ({ page }) => {
+    body = cal([]);
+    await syncNow(page);
+    body = ICS;
+    await syncNow(page);
+    expect(await blocks()).toHaveLength(1);
+    expect((await sourceRow()).lastError).toBeNull();
+    // Nouveau flux vide : de nouveau suspect (le compteur ne garde pas l'ancien soupçon).
+    body = cal([]);
+    await syncNow(page);
+    expect(await blocks()).toHaveLength(1);
+  });
+
+  test("flux vide alors que les seuls blocs sont passés : effacés tout de suite, sans erreur", async ({ page }) => {
+    await db.update(icalBlocks).set({ start: new Date("2020-01-01"), end: new Date("2020-01-03") }).where(eq(icalBlocks.sourceId, sourceId));
+    body = cal([]);
+    await syncNow(page);
+    expect(await blocks()).toHaveLength(0);
+    expect((await sourceRow()).lastError).toBeNull();
+  });
+});
+
+test.describe("iCal : source en panne", () => {
+  test.describe.configure({ mode: "serial" });
+  let sink: Awaited<ReturnType<typeof startSmtpSink>>;
+  test.beforeAll(async () => {
+    sink = await startSmtpSink();
+  });
+  test.afterAll(async () => {
+    await resetSource();
+    await sink.stop();
+  });
+
+  test("3 échecs d'affilée : un seul email, état d'erreur affiché ; un succès remet tout à zéro", async ({ page }) => {
+    await resetSource();
+    body = HTML;
+    const broken = () => sink.mails.filter((m) => /Synchro iCal en panne/.test(mailSubject(m)) && /Source HTML \(test\)/.test(mailSubject(m)));
+
+    await syncNow(page);
+    await syncNow(page);
+    expect((await sourceRow()).failureCount).toBe(2);
+    expect(broken()).toHaveLength(0);
+
+    await syncNow(page);
+    expect(await sourceRow()).toMatchObject({ failureCount: 3, lastError: "not_ical" });
+    await expect.poll(() => broken().length).toBe(1);
+    const mail = mailBody(broken()[0]);
+    expect(mail).toContain("Chambre API Test");
+    expect(mail).not.toContain("/feed.ics"); // jamais l'URL du flux
+
+    await syncNow(page); // 4e échec : pas de nouvel email
+    expect((await sourceRow()).failureCount).toBe(4);
+
+    await page.goto("/admin/parametres?tab=calendriers");
+    const card = page.getByTestId(`ical-source-${sourceId}`);
+    await expect(card.locator("[data-ical-error]")).toContainText("4 fois de suite");
+    await expect(card.locator("[data-ical-error]")).toContainText("ne renvoie pas un calendrier");
+    expect(broken()).toHaveLength(1);
+
+    body = ICS;
+    await syncNow(page);
+    expect(await sourceRow()).toMatchObject({ failureCount: 0, lastError: null });
+    await page.reload();
+    await expect(page.getByTestId(`ical-source-${sourceId}`)).toBeVisible();
+    await expect(page.getByTestId(`ical-source-${sourceId}`).locator("[data-ical-error]")).toHaveCount(0);
+  });
+
+  test("un flux qui ne répond pas est classé « délai dépassé »", async ({ page }) => {
+    test.setTimeout(60_000);
+    await resetSource();
+    custom = () => {}; // ne répond jamais : coupé par le délai de 15 s
+    await syncNow(page);
+    expect(await sourceRow()).toMatchObject({ failureCount: 1, lastError: "timeout" });
+  });
+});
+
+test.describe("iCal : double réservation détectée", () => {
+  test.describe.configure({ mode: "serial" });
+  const XSS_NAME = `<script>alert(1)</script>Airbnb conflit`;
+  const XSS_SUMMARY = `<img src=x onerror=alert(2)>Résa OTA`;
+  let sink: Awaited<ReturnType<typeof startSmtpSink>>;
+  let conflictSourceId: string;
+  let pool2: Pool;
+  const bookingIds: string[] = [];
+
+  async function insertBooking(checkIn: string, checkOut: string, guest: string) {
+    const dossierId = await insertDossier(pool2, ctx.tenantId);
+    const { rows } = await pool2.query(
+      `INSERT INTO bookings (tenant_id, room_id, check_in, check_out, total_price, status, guest_name, guest_email, guest_count, source, dossier_id)
+       VALUES ($1, $2, $3, $4, '300.00', 'confirmed', $5, 'conflit@example.com', 1, 'direct', $6) RETURNING id`,
+      [ctx.tenantId, ctx.apiRoomId, checkIn, checkOut, guest, dossierId],
+    );
+    bookingIds.push(rows[0].id);
+    return rows[0].id as string;
+  }
+
+  test.beforeAll(async () => {
+    sink = await startSmtpSink();
+    pool2 = new Pool({ connectionString: process.env.TEST_DATABASE_URL! });
+    const { port } = server.address() as AddressInfo;
+    feeds.set("/conflict.ics", cal([vev("conflict-1", "20350310", "20350314", XSS_SUMMARY)]));
+    const [s] = await db
+      .insert(icalSources)
+      .values({ tenantId: ctx.tenantId, roomId: ctx.apiRoomId, name: XSS_NAME, url: `http://localhost:${port}/conflict.ics` })
+      .returning({ id: icalSources.id });
+    conflictSourceId = s.id;
+  });
+  test.afterAll(async () => {
+    await db.delete(icalBlocks).where(eq(icalBlocks.sourceId, conflictSourceId));
+    await db.delete(icalSources).where(eq(icalSources.id, conflictSourceId));
+    if (bookingIds.length) await pool2.query("DELETE FROM bookings WHERE id = ANY($1)", [bookingIds]);
+    await deleteOrphanDossiers(pool2);
+    await pool2.end();
+    feeds.clear();
+    await sink.stop();
+  });
+
+  test("bloc OTA sur une réservation directe : un email, bandeau échappé, disparaît à l'annulation", async ({ page }) => {
+    const dialogs: string[] = [];
+    page.on("dialog", (d) => {
+      dialogs.push(d.message());
+      void d.dismiss();
+    });
+    const bookingId = await insertBooking("2035-03-12", "2035-03-16", "Client Conflit");
+
+    await syncNow(page);
+    const conflictMails = () => sink.mails.filter((m) => /Double réservation/.test(mailSubject(m)));
+    await expect.poll(() => conflictMails().length).toBeGreaterThanOrEqual(1);
+    const sent = conflictMails().length;
+    const raw = mailBody(conflictMails()[0]);
+    const html = raw.slice(raw.indexOf("<!DOCTYPE")); // le sujet (texte brut) cite le nom tel quel
+    expect(html).toContain("Client Conflit");
+    expect(html).toContain(`/admin/reservations/${bookingId}`);
+    expect(html).not.toContain("<script>alert(1)");
+    expect(html).not.toContain("<img src=x");
+    const [block] = await db.select().from(icalBlocks).where(and(eq(icalBlocks.sourceId, conflictSourceId), eq(icalBlocks.uid, "conflict-1")));
+    expect(block.alertedBookingId).toBe(bookingId);
+
+    // Séjour adjacent (départ à l'instant exact du début du bloc, quel que soit le fuseau du serveur) :
+    // pas un conflit (intervalle semi-ouvert). Resynchro : pas de nouvel email pour le même couple.
+    await insertBooking(new Date(block.start.getTime() - 5 * 86_400_000).toISOString(), block.start.toISOString(), "Voisin Adjacent");
+    await syncNow(page);
+    await page.waitForTimeout(500);
+    expect(conflictMails()).toHaveLength(sent);
+
+    await page.goto("/admin");
+    const banner = page.locator("[data-ical-conflicts]");
+    await expect(banner).toBeVisible();
+    await expect(banner.locator(`[data-ical-conflict="${bookingId}"]`)).toContainText("Client Conflit");
+    await expect(banner).toContainText(XSS_NAME);
+    await expect(banner).toContainText(XSS_SUMMARY);
+    await expect(banner).not.toContainText("Voisin Adjacent");
+    await expect(banner.getByRole("link", { name: "Voir la réservation" }).first()).toHaveAttribute(
+      "href",
+      `/admin/reservations/${bookingId}`,
+    );
+    expect(dialogs).toEqual([]);
+
+    // Réservation annulée : plus de conflit.
+    await pool2.query("UPDATE bookings SET status = 'cancelled' WHERE id = $1", [bookingId]);
+    await page.reload();
+    await expect(page.locator("[data-ical-conflicts]")).toHaveCount(0);
   });
 });

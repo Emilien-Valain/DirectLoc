@@ -27,7 +27,7 @@ function formatDay(d: Date, opts: Intl.DateTimeFormatOptions) {
 export default async function AdminDashboard() {
   const { tenantId } = await requireSession();
   await completeFinishedStays(tenantId);
-  const { today: movements, week, pendingSoon, channels, occupancy, monthRevenue, setup } =
+  const { today: movements, week, pendingSoon, channels, occupancy, monthRevenue, setup, icalConflicts } =
     await getDashboardData(tenantId);
   const [networkMonth, networkTotal, network] = await Promise.all([
     networkCounts(tenantId, startOfMonth(), null),
@@ -61,6 +61,8 @@ export default async function AdminDashboard() {
           )
         }
       />
+
+      {icalConflicts.length > 0 && <IcalConflicts items={icalConflicts} />}
 
       <NetworkCounter month={networkMonth} total={networkTotal} status={network} />
 
@@ -119,6 +121,43 @@ export default async function AdminDashboard() {
         </>
       )}
     </div>
+  );
+}
+
+// Double réservation Airbnb/Booking ↔ site direct : avant tout le reste, tant qu'elle n'est pas réglée.
+function IcalConflicts({
+  items,
+}: {
+  items: { blockId: string; bookingId: string; guestName: string; checkIn: Date; checkOut: Date; roomName: string; sourceName: string; summary: string | null }[];
+}) {
+  const day = (d: Date) => formatDay(d, { day: "numeric", month: "short" });
+  return (
+    <section
+      role="alert"
+      aria-labelledby="ical-conflicts-title"
+      data-ical-conflicts
+      className="rounded-[var(--admin-radius)] px-6 py-5"
+      style={{ background: "#FEE2E2", border: "1px solid #FCA5A5" }}
+    >
+      <h2 id="ical-conflicts-title" className="text-[15px] font-extrabold" style={{ color: "#991B1B", letterSpacing: "-0.3px" }}>
+        Double réservation · <span className="tabular-nums">{items.length}</span>
+      </h2>
+      <p className="text-[12.5px] mt-0.5 mb-3" style={{ color: "#991B1B" }}>
+        Ces dates sont réservées à la fois sur votre site et sur une plateforme. Annulez ou relogez l&apos;une des deux, puis prévenez le voyageur.
+      </p>
+      <ul className="space-y-1.5">
+        {items.map((c) => (
+          <li key={`${c.blockId}-${c.bookingId}`} data-ical-conflict={c.bookingId} className="text-[13px]" style={{ color: "#991B1B" }}>
+            <strong>{c.roomName}</strong> · {day(c.checkIn)} → {day(c.checkOut)} · {c.guestName} (direct) contre{" "}
+            {c.sourceName}
+            {c.summary ? ` « ${c.summary} »` : ""} ·{" "}
+            <Link href={`/admin/reservations/${c.bookingId}`} className="font-semibold underline">
+              Voir la réservation
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

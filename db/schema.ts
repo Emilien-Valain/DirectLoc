@@ -526,6 +526,9 @@ export const icalSources = pgTable("ical_sources", {
   name: text("name").notNull(),
   url: text("url").notNull(),
   lastSyncAt: timestamp("last_sync_at"),
+  // Catégorie du dernier échec (jamais le message brut ni l'URL) ; null après un succès.
+  lastError: text("last_error"),
+  failureCount: integer("failure_count").notNull().default(0),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
 });
@@ -549,6 +552,8 @@ export const icalBlocks = pgTable(
     summary: text("summary"),
     start: timestamp("start").notNull(),
     end: timestamp("end").notNull(),
+    // Dernière réservation directe signalée en conflit avec ce bloc (pas de FK : simple anti-doublon d'alerte).
+    alertedBookingId: uuid("alerted_booking_id"),
     createdAt: timestamp("created_at").defaultNow(),
   },
   (table) => [

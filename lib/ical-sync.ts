@@ -1,7 +1,11 @@
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { captureServer } from "@/lib/analytics";
 import { db } from "@/lib/db";
-import { icalSources, icalBlocks } from "@/db/schema";
+import { bookings, icalSources, icalBlocks, rooms, tenants } from "@/db/schema";
+import { isDemoTenant } from "@/lib/demo";
+import { sendIcalConflictAlert, sendIcalSyncBrokenAlert } from "@/lib/email";
+import { tenantAdminEmails } from "@/lib/refund-sync";
+import type { TenantConfig } from "@/lib/tenant-context";
 import { lookup } from "node:dns/promises";
 import { BlockList } from "node:net";
 
@@ -63,19 +67,17 @@ async function readCapped(res: Response, max: number, controller: AbortControlle
  * Synchronise une source iCal : fetch l'URL, parse les événements,
  * upsert dans ical_blocks, supprime les événements disparus.
  */
-async function syncSource(source: {
-  id: string;
-  tenantId: string;
-  roomId: string;
-  url: string;
-}) {
+async function syncSource(
+  source: { id: string; tenantId: string; roomId: string; url: string; name: string; lastError: string | null },
+  timeoutMs = 15_000,
+) {
   // Import dynamique pour éviter le bundling statique (BigInt incompatible avec Turbopack)
   // Hors Next (tsx, sondes de test), l'interop CJS ne range l'API que sous `default`.
   const ical = await import("node-ical").then((m) => (m.sync ? m : (m as unknown as { default: typeof m }).default));
 
-  // Fetch avec timeout de 15 secondes pour éviter le DOS
+  // Fetch borné dans le temps (15 s par défaut, 5 s juste avant un paiement) pour éviter le DOS
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15_000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let icsText: string;
   try {
     // Redirections suivies à la main (http→https, airbnb.fr→.com…) : chaque saut
@@ -111,6 +113,17 @@ async function syncSource(source: {
   }
 
   if (vevents.length > MAX_ICS_EVENTS) throw new Error("Calendrier trop gros");
+
+  // Un flux soudain vide alors que des séjours à venir étaient bloqués ressemble plus à une panne
+  // de la plateforme qu'à une annulation générale : on n'efface qu'au deuxième flux vide d'affilée.
+  if (vevents.length === 0 && source.lastError !== "empty_suspect") {
+    const [future] = await db
+      .select({ id: icalBlocks.id })
+      .from(icalBlocks)
+      .where(and(eq(icalBlocks.sourceId, source.id), gt(icalBlocks.end, new Date())))
+      .limit(1);
+    if (future) throw new Error("Calendrier vide suspect");
+  }
 
   /** Extrait la valeur string d'un ParameterValue node-ical */
   function paramStr(val: unknown): string {
@@ -175,20 +188,129 @@ async function syncSource(source: {
       .where(eq(icalBlocks.sourceId, source.id));
   }
 
-  // Mettre à jour le timestamp de dernière sync
+  await alertConflicts(source);
+
   await db
     .update(icalSources)
-    .set({ lastSyncAt: new Date() })
+    .set({ lastSyncAt: new Date(), lastError: null, failureCount: 0 })
     .where(eq(icalSources.id, source.id));
 }
 
-/** Catégorie d'échec pour PostHog : jamais l'URL ni le message brut. */
-function icalErrorCategory(err: unknown): string {
+/** Lien de l'admin de l'hôtel : son domaine, sinon l'URL de l'app (dev, tests). */
+function adminOrigin(domain: string | null) {
+  return domain ? `https://${domain}` : (process.env.BETTER_AUTH_URL ?? "");
+}
+
+async function tenantMail(tenantId: string) {
+  const [t] = await db
+    .select({ name: tenants.name, config: tenants.config, domain: tenants.domain })
+    .from(tenants)
+    .where(eq(tenants.id, tenantId))
+    .limit(1);
+  return { hotelName: t?.name ?? "", config: (t?.config ?? {}) as TenantConfig, origin: adminOrigin(t?.domain ?? null) };
+}
+
+/**
+ * Double réservation : un bloc à venir de cette source chevauche une réservation directe
+ * (pending/confirmed) de la même chambre. Un email par couple (bloc, réservation), une seule fois.
+ */
+async function alertConflicts(source: { id: string; tenantId: string; roomId: string; name: string }) {
+  const rows = await db
+    .select({
+      blockId: icalBlocks.id,
+      alertedBookingId: icalBlocks.alertedBookingId,
+      summary: icalBlocks.summary,
+      start: icalBlocks.start,
+      end: icalBlocks.end,
+      bookingId: bookings.id,
+      guestName: bookings.guestName,
+      checkIn: bookings.checkIn,
+      checkOut: bookings.checkOut,
+      roomName: rooms.name,
+    })
+    .from(icalBlocks)
+    .innerJoin(
+      bookings,
+      and(
+        eq(bookings.roomId, icalBlocks.roomId),
+        eq(bookings.tenantId, icalBlocks.tenantId),
+        inArray(bookings.status, ["pending", "confirmed"]),
+        lt(bookings.checkIn, icalBlocks.end),
+        gt(bookings.checkOut, icalBlocks.start),
+      ),
+    )
+    .innerJoin(rooms, eq(rooms.id, icalBlocks.roomId))
+    .where(and(eq(icalBlocks.sourceId, source.id), gt(icalBlocks.end, new Date())))
+    .orderBy(asc(bookings.checkIn), asc(bookings.id));
+  // Une seule réservation retenue par bloc (la première) : sinon un bloc sur deux réservations
+  // alternerait entre elles et renverrait un email à chaque synchro. Le bandeau les montre toutes.
+  const first = new Map<string, (typeof rows)[number]>();
+  for (const r of rows) if (!first.has(r.blockId)) first.set(r.blockId, r);
+  const conflicts = [...first.values()].filter((c) => c.alertedBookingId !== c.bookingId);
+  if (conflicts.length === 0) return;
+
+  try {
+    const [admins, mail] = await Promise.all([tenantAdminEmails(source.tenantId), tenantMail(source.tenantId)]);
+    for (const c of conflicts) {
+      for (const adminEmail of admins) {
+        await sendIcalConflictAlert({
+          tenantId: source.tenantId,
+          adminEmail,
+          hotelName: mail.hotelName,
+          config: mail.config,
+          roomName: c.roomName,
+          sourceName: source.name,
+          summary: c.summary,
+          blockStart: c.start,
+          blockEnd: c.end,
+          guestName: c.guestName,
+          checkIn: c.checkIn,
+          checkOut: c.checkOut,
+          bookingUrl: `${mail.origin}/admin/reservations/${c.bookingId}`,
+        });
+      }
+    }
+  } catch (e) {
+    // L'email est un plus : la synchro (et le bandeau du tableau de bord) ne doivent pas en dépendre.
+    console.error("[iCal sync] Échec de l'alerte double réservation:", e);
+  }
+  for (const c of conflicts) {
+    await db.update(icalBlocks).set({ alertedBookingId: c.bookingId }).where(eq(icalBlocks.id, c.blockId));
+  }
+}
+
+/** Au 3e échec d'affilée (exactement), un seul email aux admins : la synchro est en panne. */
+async function recordFailure(source: { id: string; tenantId: string; roomId: string; name: string }, category: string) {
+  const [row] = await db
+    .update(icalSources)
+    .set({ failureCount: sql`${icalSources.failureCount} + 1`, lastError: category })
+    .where(eq(icalSources.id, source.id))
+    .returning({ failureCount: icalSources.failureCount });
+  if (row?.failureCount !== 3) return;
+  const [room] = await db.select({ name: rooms.name }).from(rooms).where(eq(rooms.id, source.roomId)).limit(1);
+  const [admins, mail] = await Promise.all([tenantAdminEmails(source.tenantId), tenantMail(source.tenantId)]);
+  for (const adminEmail of admins) {
+    await sendIcalSyncBrokenAlert({
+      tenantId: source.tenantId,
+      adminEmail,
+      hotelName: mail.hotelName,
+      config: mail.config,
+      sourceName: source.name,
+      roomName: room?.name ?? "Chambre",
+      category,
+      settingsUrl: `${mail.origin}/admin/parametres?tab=calendriers`,
+    });
+  }
+}
+
+/** Catégorie d'échec (PostHog, `ical_sources.last_error`) : jamais l'URL ni le message brut. */
+export function icalErrorCategory(err: unknown): string {
   const msg = err instanceof Error ? err.message : "";
   if (err instanceof Error && (err.name === "AbortError" || err.name === "TimeoutError")) return "timeout";
   if (/^HTTP \d+/.test(msg)) return "http_error";
   if (/VCALENDAR/.test(msg)) return "not_ical";
   if (/trop gros/i.test(msg)) return "too_large";
+  if (/vide suspect/.test(msg)) return "empty_suspect";
   if (/interne refusé|redirection/i.test(msg)) return "blocked_url";
   if (err instanceof TypeError) return "network";
   return "other";
@@ -196,25 +318,39 @@ function icalErrorCategory(err: unknown): string {
 
 /**
  * Lance la synchronisation des sources iCal actives d'un tenant, ou de tous
- * les tenants sans `tenantId` (cron).
+ * les tenants sans `tenantId` (cron). `roomId` restreint à une chambre ;
+ * `minAgeMs` saute les sources synchronisées il y a moins longtemps.
  */
-export async function syncIcalSources(tenantId?: string) {
+export async function syncIcalSources(
+  tenantId?: string,
+  opts: { roomId?: string; timeoutMs?: number; minAgeMs?: number } = {},
+) {
   const sources = await db.query.icalSources.findMany({
-    where: tenantId
-      ? and(eq(icalSources.tenantId, tenantId), eq(icalSources.active, true))
-      : eq(icalSources.active, true),
+    where: and(
+      eq(icalSources.active, true),
+      tenantId ? eq(icalSources.tenantId, tenantId) : undefined,
+      opts.roomId ? eq(icalSources.roomId, opts.roomId) : undefined,
+      // Le trafic de paiement ne doit pas marteler Airbnb/Booking : une synchro récente suffit.
+      opts.minAgeMs
+        ? or(isNull(icalSources.lastSyncAt), lt(icalSources.lastSyncAt, new Date(Date.now() - opts.minAgeMs)))
+        : undefined,
+      // Source en échec : seul le cron la retente (pas 5 s de plus par vente, pas d'alerte ni de 2e flux vide en rafale).
+      opts.minAgeMs ? eq(icalSources.failureCount, 0) : undefined,
+    ),
   });
 
   const results = { synced: 0, errors: 0 };
 
   for (const source of sources) {
     try {
-      await syncSource(source);
+      await syncSource(source, opts.timeoutMs);
       results.synced++;
     } catch (err) {
       results.errors++;
-      captureServer("ical_sync_failed", { tenant_id: source.tenantId, error_category: icalErrorCategory(err) });
+      const category = icalErrorCategory(err);
+      captureServer("ical_sync_failed", { tenant_id: source.tenantId, error_category: category });
       console.error(`[iCal sync] Échec source ${source.id} (${source.name}):`, err);
+      await recordFailure(source, category).catch((e) => console.error("[iCal sync] Échec de l'enregistrement de la panne:", e));
     }
   }
 
@@ -223,4 +359,18 @@ export async function syncIcalSources(tenantId?: string) {
   );
 
   return results;
+}
+
+/**
+ * Juste avant une vente directe : relit les calendriers des chambres demandées pour que le
+ * contrôle de disponibilité voie une réservation Airbnb/Booking toute fraîche. Ne bloque jamais
+ * la vente (plateforme lente ou en panne = on vend sur les blocs déjà connus).
+ */
+export async function syncBeforeSale(tenantId: string, roomIds: string[]) {
+  try {
+    if (await isDemoTenant(tenantId)) return; // synchro désactivée en démo
+    await Promise.all(roomIds.map((roomId) => syncIcalSources(tenantId, { roomId, timeoutMs: 5000, minAgeMs: 60_000 })));
+  } catch (e) {
+    console.error("[iCal sync] Synchro avant paiement impossible:", e);
+  }
 }
