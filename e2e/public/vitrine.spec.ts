@@ -84,14 +84,19 @@ test.describe("Site vitrine — barème", () => {
   test("le seuil annuel suit le panier, la commission et le nombre de logements", async ({ page }) => {
     await page.goto(VITRINE);
     const estimate = page.locator(".alm-bareme");
-    await expect(estimate).toContainText("5 séjours");
+    await expect(estimate.locator(".alm-verdict-head")).toHaveText("5 séjours en direct par an suffisent à payer votre site.");
+    await expect(estimate.getByRole("row", { name: /Chaque séjour réservé en direct/ })).toContainText("113,22 € gardés");
+    await expect(estimate.getByRole("row", { name: /Votre abonnement Solo/ })).toContainText("468 € / an");
+    await expect(estimate.locator(".alm-verdict-after")).toHaveText("À partir du 6e séjour, tout est pour vous.");
     await estimate.getByLabel("Nombre de logements").fill("7");
     await expect(estimate).toContainText("14 séjours");
+    await expect(estimate.getByRole("row", { name: /Votre abonnement Grand/ })).toContainText("1 524 € / an");
     await estimate.getByLabel(/Prix moyen/).fill("100");
     await estimate.getByLabel(/Commission de/).fill("10");
     await expect(estimate).toContainText("153 séjours");
     await estimate.getByLabel(/Commission de/).fill("0");
-    await expect(estimate).toContainText("ne couvre pas");
+    await expect(estimate).toContainText("ne se rembourse pas");
+    await expect(estimate.getByRole("table")).toHaveCount(0);
     await estimate.getByLabel(/Prix moyen/).fill("");
     await expect(estimate).toContainText("Indiquez un prix positif");
   });
@@ -114,8 +119,6 @@ test.describe("Site vitrine — barème", () => {
     await expect(page.getByLabel("Nombre de logements")).toBeInViewport();
     await page.locator("#sejour").getByRole("link", { name: /Être rappelé/ }).click();
     await expect(page.locator("#cb-top-phone")).toBeInViewport();
-    const options = page.locator(".alm-options");
-    await expect(options).not.toHaveAttribute("open", "");
     await page.locator("#tarifs").getByRole("link", { name: /Être rappelé/ }).click();
     await expect(page.locator("#cb-end-phone")).toBeInViewport();
   });
@@ -129,6 +132,7 @@ test.describe("Site vitrine — couvertures et tarifs", () => {
     await page.getByRole("link", { name: /Votre propre décor/ }).click();
     await expect(page).toHaveURL(/#tarifs-decor$/);
     const decor = page.getByRole("table", { name: /Décor sur mesure/ });
+    await expect(decor).toBeInViewport();
     await expect(decor.getByRole("row", { name: /Partagé/ })).toContainText("100 €");
     await expect(decor.getByRole("row", { name: /Exclusif 3 ans/ })).toContainText("350 €");
     await expect(decor.getByRole("row", { name: /Exclusif à vie/ })).toContainText("500 €");
@@ -141,6 +145,8 @@ test.describe("Site vitrine — couvertures et tarifs", () => {
     await expect(sub.getByRole("row", { name: /Solo/ })).toContainText("39 € / mois");
     await expect(sub.getByRole("row", { name: /Grand/ })).toContainText("8 € par logement au-delà de 6");
     const licence = page.locator(".alm-licence");
+    await expect(licence).toBeVisible();
+    await expect(page.locator("#tarifs")).toContainText("Aucune commission sur les réservations, quelle que soit la formule");
     await expect(licence).toContainText("5 000 €");
     await expect(licence).toContainText("Licence commerciale");
     await expect(licence).toContainText("Maintenance optionnelle, sur devis");

@@ -250,11 +250,6 @@ export default function VitrinePage() {
               <tr><th scope="row">Grand</th><td>6 et plus</td><td>119 € / mois + 8 € par logement au-delà de 6</td></tr>
             </tbody>
           </table>
-        </div>
-        <p className="alm-links"><a className="alm-price-cta" href="#rappel-bas" data-cta="rappel" data-placement="tarifs">Être rappelé</a></p>
-        <p className="alm-source">Installation comprise. Abonnement résiliable chaque mois. Les frais de paiement par carte sont facturés séparément.</p>
-        <details className="alm-options">
-          <summary>Licence sur votre serveur et décors sur mesure</summary>
           <div className="alm-licence" aria-labelledby="licence-t">
             <h3 id="licence-t">Licence</h3>
             <p className="alm-licence-price">5 000 €<small>payée une fois</small></p>
@@ -266,16 +261,21 @@ export default function VitrinePage() {
             </ul>
             <p className="alm-licence-anchor">C&apos;est ce que vaut l&apos;outil. L&apos;abonnement vous en donne l&apos;usage complet à partir de 39 € / mois.</p>
           </div>
-          <table className="alm-decor" id="tarifs-decor">
-            <caption>Décor sur mesure, payé une fois</caption>
-            <thead><tr><th scope="col">Offre</th><th scope="col">Ce que ça veut dire</th><th scope="col">Prix</th></tr></thead>
-            <tbody>
-              <tr><th scope="row">Partagé</th><td>Dessiné pour vous, il pourra ensuite rejoindre le catalogue</td><td>100 €</td></tr>
-              <tr><th scope="row">Exclusif 3 ans</th><td>Vous seul l&apos;utilisez pendant 3 ans</td><td>350 €</td></tr>
-              <tr><th scope="row">Exclusif à vie</th><td>Vous seul l&apos;utiliserez, pour toujours</td><td>500 €</td></tr>
-            </tbody>
-          </table>
-        </details>
+        </div>
+        <table className="alm-decor" id="tarifs-decor">
+          <caption>Décor sur mesure, payé une fois</caption>
+          <thead><tr><th scope="col">Offre</th><th scope="col">Ce que ça veut dire</th><th scope="col">Prix</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Partagé</th><td>Dessiné pour vous, il pourra ensuite rejoindre le catalogue</td><td>100 €</td></tr>
+            <tr><th scope="row">Exclusif 3 ans</th><td>Vous seul l&apos;utilisez pendant 3 ans</td><td>350 €</td></tr>
+            <tr><th scope="row">Exclusif à vie</th><td>Vous seul l&apos;utiliserez, pour toujours</td><td>500 €</td></tr>
+          </tbody>
+        </table>
+        <p className="alm-source">
+          Installation comprise. Abonnement sans engagement, résiliable chaque mois.
+          Aucune commission sur les réservations, quelle que soit la formule. Les frais de carte bancaire sont facturés par Stripe.
+        </p>
+        <p className="alm-links"><a className="alm-price-cta" href="#rappel-bas" data-cta="rappel" data-placement="tarifs">Être rappelé</a></p>
       </section>
 
       <section className="alm-sheet" id="questions" aria-labelledby="faq-t">

@@ -3,13 +3,20 @@
 import { useState } from "react";
 import { formatEuros } from "@/lib/utils";
 
+/** Même grille que le tableau des tarifs. */
+function plan(units: number) {
+  if (units === 1) return { name: "Solo", monthly: 39 };
+  if (units <= 5) return { name: "Petit", monthly: 69 };
+  return { name: "Grand", monthly: 119 + (units - 6) * 8 };
+}
+
 export function Bareme() {
   const [basket, setBasket] = useState("666");
   const [rate, setRate] = useState("17");
   const [units, setUnits] = useState("1");
   const count = Number(units);
-  const monthly = count === 1 ? 39 : count <= 5 ? 69 : 119 + (count - 6) * 8;
   const valid = Number.isInteger(count) && count > 0 && Number(basket) > 0 && Number(rate) >= 0 && Number(rate) <= 100 && rate !== "";
+  const { name, monthly } = plan(count);
   const savedCents = Math.round(Number(basket) * Number(rate));
   const stays = savedCents > 0 ? Math.ceil(monthly * 1200 / savedCents) : 0;
 
@@ -26,19 +33,29 @@ export function Bareme() {
           <input type="number" min="1" step="1" value={units} onChange={(e) => setUnits(e.target.value)} />
         </label>
       </div>
-      <div aria-live="polite">
-        {valid ? (
+      <div className="alm-verdict" aria-live="polite">
+        {!valid ? (
+          <p className="alm-note">Indiquez un prix positif, une commission entre 0 et 100 % et au moins un logement.</p>
+        ) : stays ? (
           <>
+            <p className="alm-verdict-head"><b>{stays} séjour{stays > 1 ? "s" : ""} en direct par an</b> suffi{stays > 1 ? "sent" : "t"} à payer votre site.</p>
             <table><tbody>
-              <tr><th scope="row">Commission brute évitée par séjour passé en direct</th><td>{formatEuros(savedCents / 100)}</td></tr>
-              <tr><th scope="row">Votre abonnement annuel à {formatEuros(monthly)} par mois</th><td>{formatEuros(monthly * 12)}</td></tr>
+              <tr>
+                <th scope="row">Chaque séjour réservé en direct<small>{formatEuros(Number(basket))} × {Number(rate).toLocaleString("fr-FR")} % que la plateforme ne prend pas</small></th>
+                <td className="alm-good">{formatEuros(savedCents / 100)} gardés</td>
+              </tr>
+              <tr>
+                <th scope="row">Votre abonnement {name}<small>{formatEuros(monthly)} par mois</small></th>
+                <td>{formatEuros(monthly * 12)} / an</td>
+              </tr>
             </tbody></table>
-            <p className="alm-note">{stays
-              ? `${stays} séjour${stays > 1 ? "s" : ""} de ce montant en direct pour couvrir un an d’abonnement, avant frais de paiement.`
-              : "À ce taux, la commission évitée ne couvre pas l’abonnement."}</p>
+            <p className="alm-verdict-after">À partir du {stays + 1}<sup>e</sup> séjour, tout est pour vous.</p>
           </>
-        ) : <p className="alm-note">Indiquez un prix positif, une commission entre 0 et 100 % et au moins un logement.</p>}
+        ) : (
+          <p className="alm-verdict-head">Sans commission à éviter, le site ne se rembourse pas par les séjours en direct.</p>
+        )}
       </div>
+      <p className="alm-note">Calcul avant frais de carte bancaire (Stripe), prélevés sur chaque paiement en direct.</p>
     </div>
   );
 }
