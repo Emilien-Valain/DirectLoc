@@ -55,6 +55,7 @@ export type GalleryPhoto = {
 export type StoryStat = { value: string; label: string; sub?: string };
 
 export type TenantConfig = {
+  bookingLinkShared?: boolean;
   primaryColor?: string;
   secondaryColor?: string;
   heroTitle?: string;

@@ -1,5 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { loadRoomCandidates } from "@/lib/room-combination-candidates";
+import { grandTotal } from "@/lib/extras";
+import { stayCharges } from "@/lib/stay-charges";
+import { getFeesByTenant, getTouristTax } from "@/lib/queries/fees";
 import { ruleReasons, suggestCombination } from "@/lib/room-combination";
 import { isStayTooLong, isUuid, MAX_PARTY, STAY_TOO_LONG_MESSAGE } from "@/lib/validation";
 
@@ -51,8 +54,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ ok: false, reason: result.reason, maxCapacity: result.maxCapacity, rules: ruleReasons(candidates) });
   }
   const byId = new Map(candidates.map((c) => [c.id, c]));
+  const [fees, tax] = await Promise.all([getFeesByTenant(tenantId, { activeOnly: true }), getTouristTax(tenantId)]);
+  const charges = result.rooms.flatMap((r) =>
+    stayCharges(r.roomId, byId.get(r.roomId)!.nightPrices, r.adults + r.minors, r.minors, fees, tax),
+  );
   return NextResponse.json({
     ok: true,
+    stayTotal: grandTotal(result.totalPrice, charges),
     totalPrice: result.totalPrice,
     rooms: result.rooms.map((r) => ({
       id: r.roomId,

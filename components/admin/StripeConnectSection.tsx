@@ -29,8 +29,12 @@ export default function StripeConnectSection({
   useEffect(() => {
     if (hasAccount && !demo) {
       fetch("/api/admin/stripe/status")
-        .then((r) => r.json())
-        .then(setStatus);
+        .then((r) => {
+          if (!r.ok) throw new Error();
+          return r.json();
+        })
+        .then(setStatus)
+        .catch(() => setError("Le statut Stripe est indisponible. Actualisez la page pour réessayer."));
     }
   }, [hasAccount, demo]);
 
@@ -89,6 +93,8 @@ export default function StripeConnectSection({
         <StatusBanner variant="info">
           Désactivé en démo : les réservations de l&apos;hôtel démo sont payées en mode test Stripe.
         </StatusBanner>
+      ) : hasAccount && !status ? (
+        <p role="status">{error ? "Actualisez la page pour vérifier le compte connecté." : "Vérification du compte Stripe…"}</p>
       ) : isFullyConnected ? (
         <>
           <div

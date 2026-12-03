@@ -44,3 +44,9 @@ export async function updateGeneral(formData: FormData): Promise<FormResult> {
   revalidatePath("/chambres");
   notifyIndexNow(tenantId, ["/", "/chambres"]);
 }
+
+export async function confirmBookingLinkShared() {
+  const { tenantId } = await requireSession();
+  await db.update(tenants).set({ config: mergeTenantConfig({ bookingLinkShared: true }) }).where(eq(tenants.id, tenantId));
+  revalidatePath("/admin");
+}

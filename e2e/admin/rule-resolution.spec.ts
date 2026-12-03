@@ -146,6 +146,33 @@ test.describe("Résolution des règles — précédence partagée (ADR-0009)", (
     }
   });
 
+  test("recherche datée : le tarif saisonnier et les frais sont ceux du récapitulatif", async ({ page }) => {
+    const from = fd("2027-07-12");
+    const to = fd("2027-07-15");
+    const ruleId = await insertPricingRule({
+      tenantId: ctx.tenantId, roomId: ctx.apiRoomId, name: "Plein été", fixedPrice: "118.75",
+      validFrom: new Date(from), validTo: new Date(to),
+    });
+    try {
+      await page.goto(`/?checkIn=${from}&checkOut=${to}&adults=1&minors=1`);
+      const result = page.locator(`a[href^="/reserver/${ctx.apiRoomId}?"]`);
+      await expect(result).toHaveCount(1);
+      const quote = await page.request.get("/api/rooms/available", {
+        params: { from, to, guests: 2, children: 1 },
+      });
+      const { rooms } = await quote.json();
+      const offer = rooms.find((room: { id: string }) => room.id === ctx.apiRoomId);
+      expect(offer.minPricePerNight).toBe(118.75);
+      expect(offer.stayTotal).toBeGreaterThanOrEqual(356.25);
+      const expected = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR", minimumFractionDigits: Number.isInteger(offer.stayTotal) ? 0 : 2 }).format(offer.stayTotal);
+      await expect(result).toContainText(expected);
+      await result.click();
+      await expect(page.getByTestId("booking-summary-total")).toHaveText(expected);
+    } finally {
+      await deletePricingRule(ruleId);
+    }
+  });
+
   // ─── Booking-rules : merge par champ (corrige thread #3) ──────────────────────
 
   test("une règle chambre minStay n'efface pas les allowedCheckInDays globaux", async ({ page }) => {

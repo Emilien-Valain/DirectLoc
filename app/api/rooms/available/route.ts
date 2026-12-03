@@ -1,6 +1,9 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { getAvailableRooms } from "@/lib/availability";
-import { getMinPricesPerNight } from "@/lib/pricing";
+import { getStayPrices } from "@/lib/pricing";
+import { grandTotal } from "@/lib/extras";
+import { getFeesByTenant, getTouristTax } from "@/lib/queries/fees";
+import { stayCharges } from "@/lib/stay-charges";
 import { isStayTooLong, isUuid, STAY_TOO_LONG_MESSAGE } from "@/lib/validation";
 
 /**
@@ -57,24 +60,28 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Nombre de voyageurs invalide (1 à 50)" }, { status: 400 });
   }
 
-  const availableRooms = (await getAvailableRooms(tenantId, checkIn, checkOut)).filter(
-    (room) => room.capacity >= guests,
-  );
+  const children = Number(searchParams.get("children") ?? "0");
+  if (!Number.isInteger(children) || children < 0 || children >= guests) {
+    return NextResponse.json({ error: "Répartition des voyageurs invalide" }, { status: 400 });
+  }
 
-  // Ajouter le prix minimum par chambre (pour "à partir de X€/nuit")
-  const minPrices = await getMinPricesPerNight(availableRooms, tenantId);
-  const roomsWithMinPrice =
-    // Champs publics seulement : le message d'email (codes d'accès…) ne doit jamais sortir.
-    availableRooms.map((room) => ({
-      id: room.id,
-      name: room.name,
-      slug: room.slug,
-      description: room.description,
-      pricePerNight: room.pricePerNight,
-      capacity: room.capacity,
-      photos: room.photos,
-      minPricePerNight: minPrices.get(room.id)!,
-    }));
-
-  return NextResponse.json({ rooms: roomsWithMinPrice });
+  const [rooms, fees, tax] = await Promise.all([
+    getAvailableRooms(tenantId, checkIn, checkOut),
+    getFeesByTenant(tenantId, { activeOnly: true }),
+    getTouristTax(tenantId),
+  ]);
+  const available = rooms.filter((room) => room.capacity >= guests);
+  const prices = await getStayPrices(available, tenantId, checkIn, checkOut);
+  return NextResponse.json({
+    rooms: available.map((room) => {
+      const price = prices.get(room.id)!;
+      const charges = stayCharges(room.id, price.nights.map((night) => night.price), guests, children, fees, tax);
+      return {
+        id: room.id, name: room.name, slug: room.slug, description: room.description,
+        pricePerNight: room.pricePerNight, capacity: room.capacity, photos: room.photos,
+        minPricePerNight: price.minPricePerNight,
+        stayTotal: grandTotal(price.totalPrice, charges),
+      };
+    }),
+  });
 }

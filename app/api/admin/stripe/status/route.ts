@@ -31,9 +31,10 @@ export async function GET() {
     return NextResponse.json({
       connected: true,
       accountId: account.id,
+      live: account.livemode,
       ...connectedAccountStatus(account),
     });
   } catch {
-    return NextResponse.json({ connected: false });
+    return NextResponse.json({ error: "Statut Stripe indisponible" }, { status: 503 });
   }
 }

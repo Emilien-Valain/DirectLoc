@@ -16,7 +16,8 @@ import {
   resolveChosen,
   type ExtraLine,
 } from "@/lib/extras";
-import { touristTaxLine, type TouristTax } from "@/lib/tourist-tax";
+import { stayCharges } from "@/lib/stay-charges";
+import type { TouristTax } from "@/lib/tourist-tax";
 import { distributeGuests, validateCombination, type CombinationError } from "@/lib/room-combination";
 import { combinationErrorMessage, partyLabel, plural } from "@/lib/dossier-messages";
 import type { CatalogExtra } from "@/lib/queries/extras";
@@ -158,11 +159,7 @@ export default function DossierForm({
           resolveChosen(x.unit, chosenMax(x, stay), own[x.id]),
         ),
       );
-    const chargeLines: ExtraLine[] = fees
-      .filter((f) => matchesRoom(f, s.roomId))
-      .map((f) => priceExtraLine({ sourceId: f.id, label: f.label, unit: f.unit, unitPrice: f.price }, { ...stay, beds: 1 }));
-    const tax = touristTaxLine(touristTax, room.nightPrices, guests, Math.min(s.minors, guests));
-    if (tax) chargeLines.push(tax);
+    const chargeLines = stayCharges(room.id, room.nightPrices, guests, Math.min(s.minors, guests), fees, touristTax);
     return { s, room, stay, extraLines, chargeLines, total: grandTotal(room.totalPrice, [...extraLines, ...chargeLines]) };
   });
   const grand = grandTotal(0, priced.map((p) => ({ total: p.total })));

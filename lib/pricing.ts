@@ -70,6 +70,10 @@ export async function calculatePrice(
 ): Promise<PriceBreakdown> {
   const { basePrice, rules } = await loadPricingContext(roomId, tenantId, conn);
 
+  return priceForDates(basePrice, rules, checkIn, checkOut);
+}
+
+function priceForDates(basePrice: number, rules: ResolvableRule[], checkIn: Date, checkOut: Date): PriceBreakdown {
   const nightPrices: NightPrice[] = [];
   const cur = new Date(checkIn);
   cur.setUTCHours(0, 0, 0, 0);
@@ -117,7 +121,21 @@ export async function getMinPricesPerNight(
   roomList: { id: string; pricePerNight: string }[],
   tenantId: string,
 ): Promise<Map<string, number>> {
-  const out = new Map<string, number>();
+  return pricesByRoom(roomList, tenantId, minPriceOver);
+}
+
+export function getStayPrices(
+  roomList: { id: string; pricePerNight: string }[], tenantId: string, checkIn: Date, checkOut: Date,
+) {
+  return pricesByRoom(roomList, tenantId, (base, rules) => priceForDates(base, rules, checkIn, checkOut));
+}
+
+async function pricesByRoom<T>(
+  roomList: { id: string; pricePerNight: string }[],
+  tenantId: string,
+  price: (base: number, rules: ResolvableRule[]) => T,
+) {
+  const out = new Map<string, T>();
   if (roomList.length === 0) return out;
   const allRules = await db
     .select()
@@ -130,7 +148,7 @@ export async function getMinPricesPerNight(
   for (const room of roomList) {
     // Même portée que appliesToRoom : room_ids vide = toutes les chambres.
     const rules = resolvable.filter((r) => !r.roomIds?.length || r.roomIds.includes(room.id));
-    out.set(room.id, minPriceOver(parseFloat(room.pricePerNight), rules));
+    out.set(room.id, price(parseFloat(room.pricePerNight), rules));
   }
   return out;
 }

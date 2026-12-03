@@ -6,6 +6,7 @@ import { getDashboardData, WEEK_DAYS } from "@/lib/queries/dashboard";
 import { HOTEL_TIME_ZONE, nightsBetween, parisToday, startOfMonth, todayStart } from "@/lib/date-windows";
 import { networkCounts, networkStatus } from "@/lib/network";
 import { cookies } from "next/headers";
+import { DirectBookingSetup } from "@/components/admin/DirectBookingSetup";
 import { Icon } from "@/components/admin/icons";
 import { dismissIcalNudge } from "@/lib/actions/ical-sources";
 import { confirmBooking } from "@/lib/actions/bookings";
@@ -35,7 +36,7 @@ export default async function AdminDashboard() {
     networkStatus(tenantId),
   ]);
   const showIcalNudge =
-    setup.done && !setup.ical && (await cookies()).get("admin-ical-nudge")?.value !== "dismissed";
+    setup.hasPlanning && !setup.ical && (await cookies()).get("admin-ical-nudge")?.value !== "dismissed";
 
   const todayLabel = new Date().toLocaleDateString("fr-FR", {
     weekday: "long",
@@ -66,8 +67,12 @@ export default async function AdminDashboard() {
 
       <NetworkCounter month={networkMonth} total={networkTotal} status={network} />
 
+      {setup.rooms && !setup.demo && (
+        <DirectBookingSetup hasAccount={setup.hasAccount} shared={setup.shared} firstPaid={setup.firstPaid} />
+      )}
+
       {/* Tant que le site n'a ni chambre ni dates réelles, des KPI à zéro n'apprennent rien : on guide. */}
-      {!setup.done ? (
+      {!setup.hasPlanning ? (
         <SetupChecklist rooms={setup.rooms} ical={setup.ical} legal={setup.legal} />
       ) : (
         <>
@@ -115,6 +120,8 @@ export default async function AdminDashboard() {
             <MonthFigures
               occupancy={occupancy}
               monthRevenue={monthRevenue}
+              paidCount={setup.paidThisMonth}
+              paidGross={setup.grossThisMonth}
               channels={channels}
             />
           </div>
@@ -252,7 +259,7 @@ function IcalNudge() {
           Vous êtes aussi sur Airbnb ou Booking ?
         </h2>
         <p className="text-[12.5px] leading-[1.5] mt-0.5" style={{ color: "var(--admin-text-muted)" }}>
-          Synchronisez leurs calendriers : les nuits vendues là-bas se bloquent ici, sans double réservation.
+          Connectez chaque calendrier iCal. Les dates occupées sont importées à chaque actualisation, et les chevauchements détectés apparaissent ici.
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -644,10 +651,14 @@ function WeekPlan({ items }: { items: Movement[] }) {
 function MonthFigures({
   occupancy,
   monthRevenue,
+  paidCount,
+  paidGross,
   channels,
 }: {
   occupancy: { occupied: number; total: number; rate: number };
   monthRevenue: number;
+  paidCount: number;
+  paidGross: number;
   channels: { source: string; count: number }[];
 }) {
   const total = channels.reduce((acc, c) => acc + c.count, 0);
@@ -658,6 +669,7 @@ function MonthFigures({
       sub: `${occupancy.occupied} chambre${occupancy.occupied > 1 ? "s" : ""} sur ${occupancy.total}`,
     },
     { label: "Réservé ce mois", value: formatEuros(monthRevenue), sub: "Réservations confirmées depuis le 1er" },
+    { label: "Paiements directs", value: formatEuros(paidGross), sub: `${paidCount} réservation${paidCount > 1 ? "s" : ""} en ligne ce mois avec paiement reçu, avant frais et remboursements` },
     { label: "Réservations ce mois", value: String(total), sub: "Tous canaux, hors annulations" },
   ];
   return (

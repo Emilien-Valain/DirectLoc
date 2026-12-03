@@ -20,7 +20,8 @@ import {
 } from "@/lib/extras";
 import type { CatalogExtra } from "@/lib/queries/extras";
 import type { CatalogFee } from "@/lib/queries/fees";
-import { touristTaxLine, type TouristTax } from "@/lib/tourist-tax";
+import { stayCharges } from "@/lib/stay-charges";
+import type { TouristTax } from "@/lib/tourist-tax";
 
 type Room = {
   id: string;
@@ -32,7 +33,7 @@ type Room = {
   photos?: unknown;
 };
 
-type AvailabilityStatus = "idle" | "checking" | "available" | "unavailable";
+type AvailabilityStatus = "idle" | "checking" | "error" | "available" | "unavailable";
 
 interface RuleViolation {
   rule: string;
@@ -141,7 +142,10 @@ export default function BookingForm({
   // Dates incomplètes ou incohérentes : rien à vérifier, statut dérivé plutôt que posé dans l'effet.
   const datesValid =
     !!checkIn && !!checkOut && new Date(checkOut + "T00:00:00Z") > new Date(checkIn + "T00:00:00Z");
-  const availability: AvailabilityStatus = datesValid ? fetchedAvailability : "idle";
+  const [quotedDates, setQuotedDates] = useState("");
+  const [retry, setRetry] = useState(0);
+  const dateKey = checkIn + "/" + checkOut;
+  const availability: AvailabilityStatus = !datesValid ? "idle" : quotedDates === dateKey ? fetchedAvailability : "checking";
   const [nights, setNights] = useState(0);
   const [totalPrice, setTotalPrice] = useState(0);
   const [nightPrices, setNightPrices] = useState<NightPrice[]>([]);
@@ -166,12 +170,12 @@ export default function BookingForm({
   useEffect(() => {
     if (!datesValid) return;
 
-    const checkInDate = new Date(checkIn + "T00:00:00Z");
-    const checkOutDate = new Date(checkOut + "T00:00:00Z");
+    let active = true;
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
 
     debounceRef.current = setTimeout(async () => {
+      setQuotedDates(dateKey);
       setAvailability("checking");
       try {
         const params = new URLSearchParams({
@@ -181,10 +185,11 @@ export default function BookingForm({
         });
         const res = await fetch(`/api/availability?${params}`, { cache: "no-store" });
         if (!res.ok) {
-          setAvailability("idle");
+          if (active) setAvailability("error");
           return;
         }
         const data = await res.json();
+        if (!active) return;
         setViolations(data.violations ?? []);
 
         if (data.available) {
@@ -196,34 +201,27 @@ export default function BookingForm({
           const pricingRes = await fetch(`/api/pricing?${pricingParams}`, {
             cache: "no-store",
           });
-          if (pricingRes.ok) {
-            const pricing = await pricingRes.json();
-            setNights(pricing.nights.length);
-            setTotalPrice(pricing.totalPrice);
-            setNightPrices(pricing.nights);
-          } else {
-            const n = Math.round(
-              (checkOutDate.getTime() - checkInDate.getTime()) /
-                (1000 * 60 * 60 * 24),
-            );
-            setNights(n);
-            setTotalPrice(n * parseFloat(room.pricePerNight));
-            setNightPrices([]);
-          }
+          if (!pricingRes.ok) throw new Error("Tarif indisponible");
+          const pricing = await pricingRes.json();
+          if (!active) return;
+          setNights(pricing.nights.length);
+          setTotalPrice(pricing.totalPrice);
+          setNightPrices(pricing.nights);
           setAvailability("available");
         } else {
           setAvailability("unavailable");
         }
       } catch {
-        setAvailability("idle");
+        if (active) setAvailability("error");
       }
     }, 500);
 
     return () => {
+      active = false;
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
     // `state` : après un refus serveur, la dispo affichée est peut-être périmée.
-  }, [checkIn, checkOut, datesValid, room.id, room.pricePerNight, state]);
+  }, [checkIn, checkOut, datesValid, dateKey, retry, room.id, state]);
 
   const handleCheckInChange = (val: string) => {
     setCheckIn(val);
@@ -244,18 +242,9 @@ export default function BookingForm({
     priceExtraLine({ sourceId: x.id, label: x.label, unit: x.unit, unitPrice: x.price }, stay, chosenOf(x));
   const extraLines = extras.filter((x) => chosenExtras.includes(x.id)).map(priceOf);
   const hasValidPricing =
-    availability === "available" && violations.length === 0 && totalPrice > 0;
+    availability === "available" && violations.length === 0 && nights > 0;
   // Fees et taxe : même calcul que le serveur (lib/extras, lib/tourist-tax).
-  const chargeLines: ExtraLine[] = fees.map((f) =>
-    priceExtraLine({ sourceId: f.id, label: f.label, unit: f.unit, unitPrice: f.price }, { ...stay, beds: 1 }),
-  );
-  const tax = touristTaxLine(
-    touristTax,
-    nightPrices.length === stayNights ? nightPrices.map((n) => n.price) : Array(stayNights).fill(totalPrice / stayNights),
-    guestCount,
-    childCount,
-  );
-  if (tax) chargeLines.push(tax);
+  const chargeLines = stayCharges(room.id, nightPrices.map((n) => n.price), guestCount, childCount, fees, touristTax);
   const grand = grandTotal(totalPrice, [...extraLines, ...chargeLines]);
   // Même règle pour le bouton principal et celui de la barre mobile.
   const payBlocked = submitting || availability !== "available" || violations.length > 0 || datesPast;
@@ -322,6 +311,11 @@ export default function BookingForm({
             {datesPast && (
               <span className="s-status is-bad" data-testid="booking-dates-error">
                 L&apos;arrivée est déjà passée
+              </span>
+            )}
+            {availability === "error" && (
+              <span className="s-status is-bad">Tarif momentanément indisponible.{" "}
+                <button type="button" className="s-link" onClick={() => setRetry(retry + 1)}>Réessayer</button>
               </span>
             )}
             {availability === "checking" && <span className="s-status">Vérification…</span>}
@@ -502,7 +496,7 @@ function Summary({
       {photo && <RoomPhoto photos={room.photos} alt={room.name} className="s-summary-photo" sizes="(max-width: 900px) 100vw, 340px" />}
       <p className="s-summary-room">{room.name}</p>
       <p className="s-hint">
-        Jusqu&apos;à {room.capacity} personne{room.capacity > 1 ? "s" : ""} · {fmtCurrency(basePrice)} / nuit
+        Jusqu&apos;à {room.capacity} personne{room.capacity > 1 ? "s" : ""}
       </p>
 
       <dl className="s-rows">
@@ -570,7 +564,7 @@ function Summary({
 
       {!hasValidPricing && (
         <p className="s-hint">
-          {availability === "checking"
+          {availability === "error" ? "Le total sera affiché après vérification du tarif." : availability === "checking"
             ? "Calcul du tarif…"
             : availability === "unavailable"
               ? "Choisissez d'autres dates pour voir le tarif."

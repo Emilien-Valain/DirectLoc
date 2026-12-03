@@ -134,6 +134,7 @@ test.describe("Admin — États vides", () => {
 
       await page.goto(`${ORIGIN}/admin`);
       const setup = page.locator("[data-setup-checklist]");
+      await expect(page.locator("[data-direct-booking-setup]")).toContainText("Connectez Stripe");
       await expect(setup.getByText("Fait", { exact: true })).toHaveCount(1);
       await expect(setup.locator('[aria-current="step"]')).toContainText("Synchronisez vos calendriers");
       await expect(setup.getByRole("link", { name: "Ajouter un calendrier" })).toHaveAttribute(
@@ -180,6 +181,7 @@ test.describe("Admin — États vides", () => {
       await page.goto(`${ORIGIN}/admin`);
       await expect(page.locator("[data-setup-checklist]")).toHaveCount(0);
       await expect(page.getByText("Occupation ce soir")).toBeVisible();
+      await expect(page.locator("[data-direct-booking-setup]")).toContainText("En attente de votre première réservation");
       // …et tant que les documents légaux ne sont pas publiés, un rappel le dit
       await expect(page.locator("[data-legal-nudge]").getByRole("link", { name: "Préparer mes documents" })).toHaveAttribute(
         "href",

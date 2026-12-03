@@ -1,6 +1,8 @@
-import { and, eq, gt, gte, lt, lte, or, inArray, count, sum, asc } from "drizzle-orm";
+import { isDemoSlug } from "@/lib/demo";
+import type { TenantConfig } from "@/lib/tenant-context";
+import { and, eq, gt, gte, lt, lte, or, inArray, count, sum, asc, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { bookings, icalBlocks, icalSources, rooms, tenants } from "@/db/schema";
+import { bookings, icalBlocks, icalSources, payments, rooms, tenants } from "@/db/schema";
 import {
   todayStart,
   tomorrowStart,
@@ -187,16 +189,31 @@ export async function getMonthRevenue(tenantId: string) {
 
 /** Ce qu'un nouvel hôte a déjà fait : une chambre, un calendrier synchronisé, une réservation, ses documents légaux. */
 export async function getSetupProgress(tenantId: string) {
-  const [[r], [i], [b], [t]] = await Promise.all([
+  const [[r], [i], [b], [t], [paid]] = await Promise.all([
     db.select({ n: count() }).from(rooms).where(and(eq(rooms.tenantId, tenantId), eq(rooms.active, true))),
     db.select({ n: count() }).from(icalSources).where(and(eq(icalSources.tenantId, tenantId), eq(icalSources.active, true))),
     db.select({ n: count() }).from(bookings).where(eq(bookings.tenantId, tenantId)),
-    db.select({ legalPublishedAt: tenants.legalPublishedAt }).from(tenants).where(eq(tenants.id, tenantId)),
+    db.select({ legalPublishedAt: tenants.legalPublishedAt, slug: tenants.slug, account: tenants.stripeAccountId, config: tenants.config }).from(tenants).where(eq(tenants.id, tenantId)),
+    db.select({
+      any: count(),
+      thisMonth: sql<number>`count(*) filter (where ${payments.createdAt} >= ${startOfMonth().toISOString()})::int`,
+      grossMonth: sql<string>`coalesce(sum(${payments.amount}) filter (where ${payments.createdAt} >= ${startOfMonth().toISOString()}), 0)`,
+    }).from(payments).where(and(eq(payments.tenantId, tenantId), eq(payments.status, "paid"),
+      like(payments.stripeSessionId, "cs\\_live\\_%"))),
   ]);
   // Documents légaux publiés (conditions d'annulation, CGV, mentions légales) : sans eux, litiges perdus.
   const progress = { rooms: r.n > 0, ical: i.n > 0, bookings: b.n > 0, legal: !!t?.legalPublishedAt };
   // Le site tourne dès qu'il y a une chambre et des dates réelles (import iCal ou réservation).
-  return { ...progress, done: progress.rooms && (progress.ical || progress.bookings) };
+  return {
+    ...progress,
+    hasPlanning: progress.rooms && (progress.ical || progress.bookings),
+    demo: !!t && isDemoSlug(t.slug),
+    hasAccount: !!t?.account,
+    shared: !!(t?.config as TenantConfig | null)?.bookingLinkShared,
+    firstPaid: paid.any > 0,
+    paidThisMonth: paid.thisMonth,
+    grossThisMonth: Number(paid.grossMonth),
+  };
 }
 
 // ─── Tout en un ─────────────────────────────────────────────────────────────

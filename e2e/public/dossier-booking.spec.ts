@@ -176,13 +176,15 @@ test.describe("Public — réserver plusieurs chambres", () => {
     await expect(group).toContainText("La Grange");
     await expect(group).toContainText("Le Fournil");
     await expect(group).toContainText("Le Lavoir");
-    await expect(group).toContainText("480");
+    // 480 € de chambres, 3 ménages à 20 € et 2 nuits de taxe pour 7 adultes.
+    await expect(group).toContainText(/561\s*€ le séjour/);
     await expect(group).not.toContainText("Code boîte à clés");
     await group.getByRole("link", { name: "Réserver ces 3 chambres" }).click();
     await expect(page).toHaveURL(/\/reserver\/chambres\?/);
     await expect(page.getByTestId("dossier-room")).toHaveCount(3);
     expect(await shownRooms(page)).toEqual(keysOf("grange", "fournil", "lavoir"));
     await expect(page.getByTestId("dossier-placed")).toContainText("9 voyageurs placés sur 9");
+    await expect(page.getByTestId("booking-summary-total")).toHaveText(/561\s*€/);
   });
 
   test("accueil : une chambre suffit → parcours d'une chambre inchangé, plus un lien « plusieurs chambres »", async ({ page }) => {
@@ -490,7 +492,7 @@ test.describe("Public — réserver plusieurs chambres", () => {
     const ok = await get({ from: CHECK_IN, to: CHECK_OUT, adults: "7", minors: "2" });
     expect(ok.status()).toBe(200);
     const body = await ok.text();
-    expect(JSON.parse(body)).toMatchObject({ ok: true, totalPrice: 480 });
+    expect(JSON.parse(body)).toMatchObject({ ok: true, totalPrice: 480, stayTotal: 561 });
     expect(body).not.toContain("Code boîte à clés");
   });
 
