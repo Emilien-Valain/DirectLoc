@@ -70,6 +70,8 @@ export default function StripeConnectSection({
   // Compte v2 : actif dès que la capacité « paiements par carte » l'est ; sinon onboarding à reprendre.
   const isFullyConnected = status?.connected && status.chargesEnabled;
   const needsCompletion = status?.connected && !status.chargesEnabled;
+  // Stripe injoignable : on ne sait pas où en est le compte, mais l'hôte garde la main pour reprendre l'onboarding.
+  const statusUnknown = hasAccount && !status && !!error;
 
   return (
     <SettingsSection
@@ -93,8 +95,8 @@ export default function StripeConnectSection({
         <StatusBanner variant="info">
           Désactivé en démo : les réservations de l&apos;hôtel démo sont payées en mode test Stripe.
         </StatusBanner>
-      ) : hasAccount && !status ? (
-        <p role="status">{error ? "Actualisez la page pour vérifier le compte connecté." : "Vérification du compte Stripe…"}</p>
+      ) : hasAccount && !status && !error ? (
+        <p role="status">Vérification du compte Stripe…</p>
       ) : isFullyConnected ? (
         <>
           <div
@@ -184,14 +186,15 @@ export default function StripeConnectSection({
             </ConfirmButton>
           </div>
         </>
-      ) : needsCompletion ? (
+      ) : needsCompletion || statusUnknown ? (
         <>
           <p
             className="text-[13px] mb-3"
             style={{ color: "var(--admin-text-muted)" }}
           >
-            La configuration de votre compte Stripe n&apos;est pas terminée.
-            Reprenez l&apos;onboarding pour activer les paiements.
+            {statusUnknown
+              ? "Si la configuration de votre compte Stripe n'était pas terminée, vous pouvez la reprendre ici."
+              : "La configuration de votre compte Stripe n'est pas terminée. Reprenez l'onboarding pour activer les paiements."}
           </p>
           <button
             type="button"
