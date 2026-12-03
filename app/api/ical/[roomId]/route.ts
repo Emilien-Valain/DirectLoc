@@ -86,11 +86,17 @@ export async function GET(
     .filter((line) => line !== "")
     .join("\r\n") + "\r\n"; // RFC 5545 : chaque ligne finit par CRLF, la dernière aussi
 
-  return new NextResponse(ics, {
+  // Le poller Booking.com (Bookings::HTTP) rejette la réponse gzip/chunked que
+  // Traefik (middleware compress) et Next produisaient, alors qu'il accepte un .ics
+  // brut avec Content-Length. Content-Encoding: identity → Traefik ne compresse pas ;
+  // no-transform → Next ne compresse pas. Pas de Content-Disposition: attachment.
+  const body = new TextEncoder().encode(ics);
+  return new NextResponse(body, {
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
-      "Content-Disposition": `attachment; filename="${roomId}.ics"`,
-      "Cache-Control": "no-cache, no-store, must-revalidate",
+      "Content-Length": String(body.byteLength),
+      "Content-Encoding": "identity",
+      "Cache-Control": "no-cache, no-store, must-revalidate, no-transform",
     },
   });
 }
