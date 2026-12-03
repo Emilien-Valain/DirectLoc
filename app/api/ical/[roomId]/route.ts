@@ -20,9 +20,14 @@ import { isUuid } from "@/lib/validation";
 const HORIZON_DAYS = 730;
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
 ) {
+  // Trace des pollers (Booking/Airbnb) : sans access log côté proxy, c'est la
+  // seule preuve qu'un channel manager atteint bien l'export.
+  console.log(
+    `[iCal export] ${request.method} ${request.nextUrl.pathname} ua="${request.headers.get("user-agent") ?? ""}"`,
+  );
   // Booking.com refuse les URLs iCal qui ne finissent pas par `.ics` → on
   // accepte `/api/ical/<uuid>.ics` (forme affichée dans l'admin) et `/api/ical/<uuid>`.
   const roomId = (await params).roomId.replace(/\.ics$/i, "");
