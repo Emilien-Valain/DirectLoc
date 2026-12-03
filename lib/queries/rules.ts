@@ -1,6 +1,6 @@
 import { and, asc, eq, or, gt, lt, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { manualBlocks, bookingRules, pricingRules } from "@/db/schema";
+import { manualBlocks, bookingRules, pricingRules, icalBlocks, icalSources } from "@/db/schema";
 
 // ── Manual Blocks ───────────────────────────────────────────────────────────
 
@@ -42,6 +42,23 @@ export async function getManualBlocksForCalendar(
         ),
       ),
     );
+}
+
+/** Séjours importés (Booking, Airbnb…) qui chevauchent `[from, to]`, avec le nom de leur source. */
+export async function getIcalBlocksForCalendar(tenantId: string, from: Date, to: Date) {
+  return db
+    .select({
+      id: icalBlocks.id,
+      roomId: icalBlocks.roomId,
+      summary: icalBlocks.summary,
+      start: icalBlocks.start,
+      end: icalBlocks.end,
+      sourceName: icalSources.name,
+    })
+    .from(icalBlocks)
+    .innerJoin(icalSources, eq(icalSources.id, icalBlocks.sourceId))
+    .where(and(eq(icalBlocks.tenantId, tenantId), lt(icalBlocks.start, to), gt(icalBlocks.end, from)))
+    .orderBy(asc(icalBlocks.start));
 }
 
 // ── Booking Rules ───────────────────────────────────────────────────────────

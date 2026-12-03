@@ -28,6 +28,9 @@ export type BlockSpan = {
   roomId: string;
   startDay: number;
   endDay: number;
+  /** Séjour importé par iCal : nom de la source (Booking, Airbnb…). Absent = blocage manuel. */
+  label?: string;
+  title?: string;
 };
 
 type Room = { id: string; name: string };
@@ -289,6 +292,36 @@ export default function CalendarTimeline({
                   {roomBlocks.map((blk, bi) => {
                     const left = (blk.startDay - 1) * dayPct;
                     const width = (blk.endDay - blk.startDay) * dayPct;
+                    if (blk.label)
+                      return (
+                        <div
+                          key={bi}
+                          data-testid="ical-stay"
+                          title={blk.title ?? blk.label}
+                          aria-label={blk.title ?? blk.label}
+                          style={{
+                            position: "absolute",
+                            top: 8,
+                            height: 38,
+                            left: `${left}%`,
+                            width: `${width}%`,
+                            background: "#EDE9FE",
+                            borderLeft: "3px solid #7C3AED",
+                            borderRadius: 6,
+                            color: "#5B21B6",
+                            fontSize: 12,
+                            fontWeight: 600,
+                            padding: "0 8px",
+                            display: "flex",
+                            alignItems: "center",
+                            overflow: "hidden",
+                            whiteSpace: "nowrap",
+                            textOverflow: "ellipsis",
+                          }}
+                        >
+                          {blk.label}
+                        </div>
+                      );
                     return (
                       <div
                         key={bi}

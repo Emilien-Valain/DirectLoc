@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { getRoomsByTenant } from "@/lib/queries/rooms";
 import { getActiveBookingsForCalendar, completeFinishedStays } from "@/lib/queries/bookings";
-import { getManualBlocksForCalendar } from "@/lib/queries/rules";
+import { getIcalBlocksForCalendar, getManualBlocksForCalendar } from "@/lib/queries/rules";
 import IcalSyncButton from "@/components/admin/IcalSyncButton";
 import CalendarTimeline, {
   type BookingSpan,
@@ -53,13 +53,6 @@ export default async function CalendrierPage({
   const prev = prevMonth(year, month);
   const next = nextMonth(year, month);
 
-  const [chambres, bookings, rawManualBlocks] = await Promise.all([
-    getRoomsByTenant(tenantId),
-    getActiveBookingsForCalendar(tenantId, calendar.firstDay, calendar.lastDay),
-    getManualBlocksForCalendar(tenantId, calendar.firstDay, calendar.lastDay),
-  ]);
-
-  const activeChambres = chambres.filter((c) => c.active);
   const daysInMonth = calendar.days.length;
   const monthEndExclusive = new Date(
     Date.UTC(
@@ -68,6 +61,15 @@ export default async function CalendrierPage({
       calendar.lastDay.getUTCDate() + 1,
     ),
   );
+
+  const [chambres, bookings, rawManualBlocks, rawIcalBlocks] = await Promise.all([
+    getRoomsByTenant(tenantId),
+    getActiveBookingsForCalendar(tenantId, calendar.firstDay, calendar.lastDay),
+    getManualBlocksForCalendar(tenantId, calendar.firstDay, calendar.lastDay),
+    getIcalBlocksForCalendar(tenantId, calendar.firstDay, monthEndExclusive),
+  ]);
+
+  const activeChambres = chambres.filter((c) => c.active);
 
   // Dossiers de plusieurs chambres (ADR-0012) : marque « groupe » sur leurs réservations.
   const groups = await dossierSizes(tenantId, bookings.map((b) => b.dossierId));
@@ -172,6 +174,27 @@ export default async function CalendrierPage({
     }
   }
 
+  // ── Séjours importés (Booking, Airbnb…) : un span par événement, nommé par sa source ──
+  const icalSpans: BlockSpan[] = [];
+  for (const b of rawIcalBlocks) {
+    const start = new Date(b.start);
+    const end = new Date(b.end);
+    const startDay = start < calendar.firstDay ? 1 : start.getUTCDate();
+    // Fin à minuit UTC = jour exclu ; une fin en cours de journée garde ce jour.
+    const endDay =
+      end >= monthEndExclusive
+        ? daysInMonth + 1
+        : end.getUTCDate() + (end.getUTCHours() || end.getUTCMinutes() ? 1 : 0);
+    if (endDay <= startDay) continue;
+    icalSpans.push({
+      roomId: b.roomId,
+      startDay,
+      endDay,
+      label: b.sourceName,
+      title: `${b.sourceName} · ${b.summary ?? "Réservé"} · ${shortIso(start)} → ${shortIso(end)}`,
+    });
+  }
+
   // ── Header data ──────────────────────────────────────────────────────
   const weekdayLabels: string[] = calendar.days.map((d) =>
     d
@@ -202,7 +225,7 @@ export default async function CalendrierPage({
   /** Nuits libres à venir d'une chambre ce mois-ci, en plages [start, end) de jours. */
   function freeRuns(roomId: string) {
     const busy = new Set<number>();
-    for (const sp of [...bookingSpans, ...blockSpans])
+    for (const sp of [...bookingSpans, ...blockSpans, ...icalSpans])
       if (sp.roomId === roomId) for (let d = sp.startDay; d < sp.endDay; d++) busy.add(d);
     const runs: { start: number; end: number }[] = [];
     let start: number | null = null;
@@ -216,6 +239,8 @@ export default async function CalendrierPage({
     }
     return runs;
   }
+
+  const icalByRoom = (roomId: string) => rawIcalBlocks.filter((b) => b.roomId === roomId);
 
   const navButtonStyle = {
     background: "var(--admin-surface)",
@@ -306,6 +331,7 @@ export default async function CalendrierPage({
         <LegendItem color="#D97706" label="En attente" />
         <LegendItem color="#94A3B8" label="Terminée" />
         <LegendItem color="#DC2626" label="Annulée" />
+        <LegendItem color="#7C3AED" label="Plateforme (Booking, Airbnb…)" />
         <span className="flex items-center gap-1.5">
           <Icon.Group size={12} aria-hidden style={{ color: "var(--admin-primary)" }} />
           <span className="text-[12px] font-medium" style={{ color: "var(--admin-text-muted)" }}>
@@ -411,13 +437,34 @@ export default async function CalendrierPage({
                       )
                     )}
                   </div>
+                  {icalByRoom(chambre.id).map((b) => (
+                    <div
+                      key={b.id}
+                      data-testid="ical-stay"
+                      className="flex items-center gap-3 px-4 py-3"
+                      style={{ borderBottom: "1px solid var(--admin-border-light)" }}
+                    >
+                      <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" style={{ background: "#7C3AED" }} />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[13.5px] font-semibold truncate" style={{ color: "var(--admin-text)" }}>
+                          {b.sourceName}
+                        </p>
+                        <p className="text-[12px]" style={{ color: "var(--admin-text-muted)" }}>
+                          {shortIso(new Date(b.start))} → {shortIso(new Date(b.end))}
+                          {b.summary ? ` · ${b.summary}` : ""}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
                   {uniqueBookings.length === 0 ? (
+                    icalByRoom(chambre.id).length === 0 && (
                     <p
                       className="px-4 py-4 text-[12px]"
                       style={{ color: "var(--admin-text-subtle)" }}
                     >
                       Aucune réservation ce mois
                     </p>
+                    )
                   ) : (
                     <div>
                       {uniqueBookings.map((b) => (
@@ -486,7 +533,7 @@ export default async function CalendrierPage({
             <CalendarTimeline
               rooms={activeChambres.map((c) => ({ id: c.id, name: c.name }))}
               bookings={bookingSpans}
-              blocks={blockSpans}
+              blocks={[...blockSpans, ...icalSpans]}
               daysInMonth={daysInMonth}
               weekdayLabels={weekdayLabels}
               weekendDays={weekendDays}
@@ -499,6 +546,10 @@ export default async function CalendrierPage({
       )}
     </div>
   );
+}
+
+function shortIso(d: Date) {
+  return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
 }
 
 function LegendItem({ color, label }: { color: string; label: string }) {

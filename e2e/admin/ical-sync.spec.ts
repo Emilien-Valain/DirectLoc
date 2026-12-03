@@ -452,3 +452,61 @@ test.describe("iCal : double réservation détectée", () => {
     await expect(page.locator("[data-ical-conflicts]")).toHaveCount(0);
   });
 });
+
+// Bug 2026-12-03 : les séjours importés (Booking…) bloquaient le site mais restaient invisibles dans l'admin.
+test.describe("iCal : séjours importés visibles dans le calendrier admin", () => {
+  test.describe.configure({ mode: "serial" });
+  const NAME = `<script>alert(1)</script>Booking.com calendrier`;
+  let calSourceId: string;
+
+  test.beforeAll(async () => {
+    const { port } = server.address() as AddressInfo;
+    // Séjour à cheval sur deux mois (28 avr. → 3 mai 2036) + résumé hostile.
+    feeds.set(
+      "/calendar-view.ics",
+      cal([
+        vev("cal-view-1", "20360428", "20360503", "<img src=x onerror=alert(2)>CLOSED - Not available"),
+        vev("cal-view-2", "20360515", "20360516"),
+      ]),
+    );
+    const [s] = await db
+      .insert(icalSources)
+      .values({ tenantId: ctx.tenantId, roomId: ctx.apiRoomId, name: NAME, url: `http://localhost:${port}/calendar-view.ics` })
+      .returning({ id: icalSources.id });
+    calSourceId = s.id;
+  });
+  test.afterAll(async () => {
+    await db.delete(icalBlocks).where(eq(icalBlocks.sourceId, calSourceId));
+    await db.delete(icalSources).where(eq(icalSources.id, calSourceId));
+    feeds.delete("/calendar-view.ics");
+  });
+
+  test("un séjour à cheval sur deux mois apparaît dans chacun, nommé par sa source, échappé", async ({ page }) => {
+    const dialogs: string[] = [];
+    page.on("dialog", (d) => {
+      dialogs.push(d.message());
+      void d.dismiss();
+    });
+    await syncNow(page);
+    const stays = page.locator("[data-testid=ical-stay]:visible").filter({ hasText: "Booking.com calendrier" });
+
+    await page.goto("/admin/calendrier?year=2036&month=3"); // avril
+    await expect(stays).toHaveCount(1);
+    await expect(stays.first()).toContainText("<script>alert(1)</script>");
+    await expect(stays.first()).toHaveAttribute("title", /CLOSED - Not available/);
+
+    await page.goto("/admin/calendrier?year=2036&month=4"); // mai : suite du séjour + séjour d'une nuit
+    await expect(stays).toHaveCount(2);
+
+    await page.goto("/admin/calendrier?year=2036&month=5"); // juin : rien
+    await expect(stays).toHaveCount(0);
+    expect(dialogs).toEqual([]);
+  });
+
+  test("événement retiré du flux : il disparaît du calendrier", async ({ page }) => {
+    feeds.set("/calendar-view.ics", cal([vev("cal-view-2", "20360515", "20360516")]));
+    await syncNow(page);
+    await page.goto("/admin/calendrier?year=2036&month=3");
+    await expect(page.locator("[data-testid=ical-stay]:visible").filter({ hasText: "Booking.com calendrier" })).toHaveCount(0);
+  });
+});
