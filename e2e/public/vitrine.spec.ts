@@ -16,7 +16,7 @@ test.describe("Site vitrine — routage", () => {
   test("la page d'accueil répond sur le domaine vitrine", async ({ page }) => {
     const res = await page.goto(`${VITRINE}/`);
     expect(res?.status()).toBe(200);
-    await expect(page.getByRole("heading", { level: 1 })).toContainText("Zéro commission");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("réservable en direct");
     await expect(page.getByRole("button", { name: "Être rappelé" }).first()).toBeVisible();
     await expect(page.getByText("calendrier de démonstration")).toBeVisible();
   });
@@ -62,20 +62,62 @@ test.describe("Site vitrine — routage", () => {
   });
 });
 
+test("le calendrier anime les séjours une seule fois à son entrée dans l’écran", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await page.goto(VITRINE);
+  const calendar = page.locator(".alm-leaf");
+  const stay = calendar.locator(".alm-direct").first();
+  await expect(stay).toHaveCSS("opacity", "0");
+  await calendar.scrollIntoViewIfNeeded();
+  await expect(calendar).toHaveAttribute("data-reveal", "revealed");
+  await expect(stay).toHaveCSS("animation-name", "alm-ink");
+  await page.locator("h1").scrollIntoViewIfNeeded();
+  await expect(calendar).toHaveAttribute("data-reveal", "revealed");
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await calendar.scrollIntoViewIfNeeded();
+  await expect(stay).toHaveCSS("animation-name", "none");
+  await expect(stay).toHaveCSS("opacity", "1");
+});
+
 test.describe("Site vitrine — barème", () => {
-  test("le calcul suit le chiffre d'affaires saisi, y compris 0 et les lettres", async ({ page }) => {
-    await page.goto(`${VITRINE}/`);
-    const ca = page.getByLabel(/chiffre d'affaires annuel/);
-    await expect(page.getByText("3 400 €").first()).toBeVisible(); // 20 000 € × 17 %
+  test("le seuil annuel suit le panier, la commission et le nombre de logements", async ({ page }) => {
+    await page.goto(VITRINE);
+    const estimate = page.locator(".alm-bareme");
+    await expect(estimate).toContainText("5 séjours");
+    await estimate.getByLabel("Nombre de logements").fill("7");
+    await expect(estimate).toContainText("14 séjours");
+    await estimate.getByLabel(/Prix moyen/).fill("100");
+    await estimate.getByLabel(/Commission de/).fill("10");
+    await expect(estimate).toContainText("153 séjours");
+    await estimate.getByLabel(/Commission de/).fill("0");
+    await expect(estimate).toContainText("ne couvre pas");
+    await estimate.getByLabel(/Prix moyen/).fill("");
+    await expect(estimate).toContainText("Indiquez un prix positif");
+  });
 
-    await ca.fill("100000");
-    await expect(page.getByRole("row", { name: /Commissions versées/ })).toContainText("17 000 €");
-
-    await ca.fill("0");
-    await expect(page.getByText("Saisissez un montant")).toBeVisible();
-
-    await ca.fill("abc");
-    await expect(ca).toHaveValue(""); // seuls les chiffres passent
+  test("sur téléphone, les deux démos et le rappel sont accessibles dès la couverture", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(VITRINE);
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390);
+    const hero = page.locator(".alm-cover-actions");
+    await expect(hero.getByRole("link", { name: "Voir le site démo côté voyageur" })).toBeInViewport();
+    await expect(hero.getByRole("link", { name: "Tester le tableau de bord démo" })).toBeInViewport();
+    const callback = page.locator(".alm-nav").getByRole("link", { name: "Être rappelé" });
+    await expect(callback).toBeInViewport();
+    await expect(page.getByRole("link", { name: "Calculer mes économies" })).toBeInViewport();
+    await expect(page.locator("#travaux").getByRole("link", { name: /Appart Alma/ })).toHaveAttribute("href", "https://appart-alma.fr/");
+    await callback.click();
+    await expect(page.locator("#cb-top-phone")).toBeInViewport();
+    await page.getByRole("link", { name: "Calculer mes économies" }).click();
+    await expect(page.getByLabel("Nombre de logements")).toBeInViewport();
+    await page.locator("#sejour").getByRole("link", { name: /Être rappelé/ }).click();
+    await expect(page.locator("#cb-top-phone")).toBeInViewport();
+    const options = page.locator(".alm-options");
+    await expect(options).not.toHaveAttribute("open", "");
+    await page.locator("#tarifs").getByRole("link", { name: /Être rappelé/ }).click();
+    await expect(page.locator("#cb-end-phone")).toBeInViewport();
   });
 });
 
@@ -100,7 +142,7 @@ test.describe("Site vitrine — couvertures et tarifs", () => {
     await expect(sub.getByRole("row", { name: /Grand/ })).toContainText("8 € par logement au-delà de 6");
     const licence = page.locator(".alm-licence");
     await expect(licence).toContainText("5 000 €");
-    await expect(licence).toContainText("Propriétaire à 100 %");
+    await expect(licence).toContainText("Licence commerciale");
     await expect(licence).toContainText("Maintenance optionnelle, sur devis");
     await expect(page.getByText(/2 mois offerts/)).toHaveCount(0);
     await expect(page.getByText(/maintenance.*obligatoire/i)).toHaveCount(0);

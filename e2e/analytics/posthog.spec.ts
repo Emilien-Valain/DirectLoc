@@ -215,7 +215,7 @@ test.describe("Vitrine : partenaires et rappel", () => {
   test("lien « Essayer l'admin » depuis la vitrine ?ref → demo_opened avec partner_code", async ({ page }) => {
     await page.goto(`${VITRINE}/?ref=gite-de-france`);
     const before = sink.find("demo_opened").length;
-    await page.getByRole("link", { name: "Essayer l'admin avec un compte de démonstration" }).first().click();
+    await page.getByRole("link", { name: "Tester le tableau de bord démo" }).first().click();
     await expect(page).toHaveURL(`${DEMO}/admin`);
     await expect.poll(() => sink.find("demo_opened").length).toBe(before + 1);
     expect(sink.find("demo_opened").at(-1)!.properties).toMatchObject({ partner_code: "gite-de-france" });
@@ -294,11 +294,11 @@ test.describe("Vitrine : clics sur les boutons (cta_clicked)", () => {
     await expect(banner(page)).toHaveCount(0);
   });
 
-  test("« Essayer l'admin » du haut → cta_clicked envoyé malgré le changement de page", async ({ page }) => {
+  test("« Tester le tableau de bord » du haut → cta_clicked envoyé malgré le changement de page", async ({ page }) => {
     const clicks = await recordBrowserEvents(page);
     await page.goto(`${VITRINE}/`);
     await banner(page).getByRole("button", { name: "Accepter" }).click();
-    await page.getByRole("link", { name: "Essayer l'admin avec un compte de démonstration" }).first().click();
+    await page.getByRole("link", { name: "Tester le tableau de bord démo" }).first().click();
     await expect(page).toHaveURL(`${DEMO}/admin`);
     await expect.poll(() => clicks("essayer").length).toBe(1);
     expect(clicks("essayer")[0].properties).toMatchObject({ placement: "haut", surface: "vitrine" });
