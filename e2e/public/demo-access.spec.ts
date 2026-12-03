@@ -45,14 +45,14 @@ test.describe("Démo — /essayer", () => {
     expect(res.headers()["set-cookie"]).toBeUndefined();
 
     await page.goto(`${VITRINE}/`);
-    await page.getByRole("link", { name: /Voir le site de réservation/ }).first().click();
+    await page.getByRole("link", { name: "Voir le site démo côté voyageur" }).click();
     await page.waitForURL(`${DEMO}/`);
     await expect(page.getByText("Site de démonstration")).toBeVisible();
   });
 
   test("le bouton de la vitrine ouvre l'admin démo connecté", async ({ page }) => {
     await page.goto(`${VITRINE}/`);
-    await page.getByRole("link", { name: /Essayer l'admin/ }).first().click();
+    await page.getByRole("link", { name: "Tester le tableau de bord démo" }).click();
     await page.waitForURL(`${DEMO}/admin`);
     await expect(page.getByRole("heading", { level: 1, name: /bonjour/i })).toBeVisible();
   });

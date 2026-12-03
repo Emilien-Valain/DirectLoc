@@ -1,41 +1,44 @@
 "use client";
 
 import { useState } from "react";
+import { formatEuros } from "@/lib/utils";
 
-const RATE = 0.17; // commission moyenne toutes plateformes (étude Toploc 2026 : 17,2 %)
-const SUB_MIN = 39 * 12;
-const SUB_MAX = 69 * 12;
-const eur = (n: number) => `${Math.round(n).toLocaleString("fr-FR")} €`;
-
-/** Barème : le visiteur saisit son CA annuel via les plateformes, la commission se calcule en direct. */
 export function Bareme() {
-  const [raw, setRaw] = useState("20000");
-  const ca = Math.min(Math.max(Number(raw.replace(/\s/g, "")) || 0, 0), 2_000_000);
-  const commission = ca * RATE;
-  const half = commission / 2;
+  const [basket, setBasket] = useState("666");
+  const [rate, setRate] = useState("17");
+  const [units, setUnits] = useState("1");
+  const count = Number(units);
+  const monthly = count === 1 ? 39 : count <= 5 ? 69 : 119 + (count - 6) * 8;
+  const valid = Number.isInteger(count) && count > 0 && Number(basket) > 0 && Number(rate) >= 0 && Number(rate) <= 100 && rate !== "";
+  const savedCents = Math.round(Number(basket) * Number(rate));
+  const stays = savedCents > 0 ? Math.ceil(monthly * 1200 / savedCents) : 0;
 
   return (
     <div className="alm-bareme">
-      <label htmlFor="alm-ca">Votre chiffre d&apos;affaires annuel via Booking, Airbnb…</label>
-      <div className="alm-ca">
-        <input id="alm-ca" inputMode="numeric" value={raw} maxLength={9}
-          onChange={(e) => setRaw(e.target.value.replace(/[^\d\s]/g, ""))} />
-        <span>€ / an</span>
+      <div className="alm-estimate-fields">
+        <label>Prix moyen d’un séjour (€)
+          <input type="number" min="0.01" step="0.01" value={basket} onChange={(e) => setBasket(e.target.value)} />
+        </label>
+        <label>Commission de votre plateforme (%)
+          <input type="number" min="0" max="100" step="0.01" value={rate} onChange={(e) => setRate(e.target.value)} />
+        </label>
+        <label>Nombre de logements
+          <input type="number" min="1" step="1" value={units} onChange={(e) => setUnits(e.target.value)} />
+        </label>
       </div>
-      <table>
-        <tbody>
-          <tr><th scope="row">Commissions versées aux plateformes (17 %)</th><td>{eur(commission)}</td></tr>
-          <tr><th scope="row">Si la moitié de ces séjours passe en direct</th><td className="alm-good">{eur(half)} gardés</td></tr>
-          <tr><th scope="row">Abonnement DirectLoc (Solo ou Petit)</th><td>{eur(SUB_MIN)} à {eur(SUB_MAX)}</td></tr>
-        </tbody>
-      </table>
-      <p className="alm-note" aria-live="polite">
-        {half > SUB_MAX
-          ? `À ce rythme, l'abonnement est couvert ${Math.floor(half / SUB_MAX)} fois.`
-          : half > 0
-            ? "Pour vous, l'abonnement se rembourse surtout par les séjours qui passent en direct."
-            : "Saisissez un montant pour voir le calcul."}
-      </p>
+      <div aria-live="polite">
+        {valid ? (
+          <>
+            <table><tbody>
+              <tr><th scope="row">Commission brute évitée par séjour passé en direct</th><td>{formatEuros(savedCents / 100)}</td></tr>
+              <tr><th scope="row">Votre abonnement annuel à {formatEuros(monthly)} par mois</th><td>{formatEuros(monthly * 12)}</td></tr>
+            </tbody></table>
+            <p className="alm-note">{stays
+              ? `${stays} séjour${stays > 1 ? "s" : ""} de ce montant en direct pour couvrir un an d’abonnement, avant frais de paiement.`
+              : "À ce taux, la commission évitée ne couvre pas l’abonnement."}</p>
+          </>
+        ) : <p className="alm-note">Indiquez un prix positif, une commission entre 0 et 100 % et au moins un logement.</p>}
+      </div>
     </div>
   );
 }

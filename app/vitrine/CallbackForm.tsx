@@ -3,7 +3,7 @@
 import { useActionState } from "react";
 import { requestCallback, type CallbackState } from "@/lib/actions/callback";
 
-/** Coupon détachable « Être rappelé » : le seul appel à l'action du site. */
+/** Formulaire de rappel téléphonique. */
 export function CallbackForm({ id, title }: { id: string; title: React.ReactNode }) {
   const [state, action, pending] = useActionState<CallbackState, FormData>(requestCallback, undefined);
   const err = state?.fieldErrors ?? {};
@@ -18,10 +18,11 @@ export function CallbackForm({ id, title }: { id: string; title: React.ReactNode
       <h2 id={`${id}-t`}>{title}</h2>
       {state?.ok ? (
         <p className="alm-coupon-ok" role="status">
-          C&apos;est noté. Un conseiller du bocage vous rappelle dans les jours qui viennent, en journée.
+          C&apos;est noté. Émilien vous rappelle dans les prochains jours au numéro indiqué.
         </p>
       ) : (
         <>
+          <p>Laissez votre numéro. Dans les prochains jours, Émilien vous appellera pour répondre à vos questions sur les tarifs et la mise en place de votre site.</p>
           <label htmlFor={`${id}-name`}>Nom</label>
           <input id={`${id}-name`} name="name" autoComplete="name" required maxLength={100}
             aria-invalid={!!err.name} aria-describedby={err.name ? `${id}-name-e` : undefined} />
