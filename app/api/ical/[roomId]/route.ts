@@ -23,7 +23,9 @@ export async function GET(
   _request: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
 ) {
-  const { roomId } = await params;
+  // Booking.com refuse les URLs iCal qui ne finissent pas par `.ics` → on
+  // accepte `/api/ical/<uuid>.ics` (forme affichée dans l'admin) et `/api/ical/<uuid>`.
+  const roomId = (await params).roomId.replace(/\.ics$/i, "");
   // Un id non-UUID ferait planter Postgres → 404 comme une chambre inconnue
   if (!isUuid(roomId)) {
     return new NextResponse("Not Found", { status: 404 });
@@ -77,7 +79,7 @@ export async function GET(
     "END:VCALENDAR",
   ]
     .filter((line) => line !== "")
-    .join("\r\n");
+    .join("\r\n") + "\r\n"; // RFC 5545 : chaque ligne finit par CRLF, la dernière aussi
 
   return new NextResponse(ics, {
     headers: {

@@ -192,7 +192,7 @@ export default function IcalSourcesSection({
         <div className="space-y-5">
           {Array.from(grouped.entries()).map(
             ([roomId, { roomName, sources: roomSources }]) => {
-              const exportUrl = `${baseUrl}/api/ical/${roomId}`;
+              const exportUrl = `${baseUrl}/api/ical/${roomId}.ics`;
               return (
                 <div key={roomId}>
                   <h3

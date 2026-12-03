@@ -151,6 +151,11 @@ test.describe("Sécurité — Validation des entrées", () => {
     const ok = await request.get(`/api/ical/${R}`);
     expect(ok.status()).toBe(200);
     expect(await ok.text()).toContain("BEGIN:VCALENDAR");
+    // Booking.com exige une URL finissant par .ics
+    const withExt = await request.get(`/api/ical/${R}.ics`);
+    expect(withExt.status()).toBe(200);
+    expect(await withExt.text()).toMatch(/^BEGIN:VCALENDAR\r\n[\s\S]*END:VCALENDAR\r\n$/);
+    expect((await request.get("/api/ical/not-a-uuid.ics")).status()).toBe(404);
   });
 
   test("API availability rejette des dates malformées", async ({
