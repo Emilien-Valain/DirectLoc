@@ -3,10 +3,10 @@
  * Insertion de booking-rules et nettoyage des bookings créés via l'UI admin.
  */
 
-import { and, eq, inArray, like } from "drizzle-orm";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
-import { bookingRules, bookings, dossiers, pricingRules, rooms } from "../../db/schema";
+import { bookingRules, bookings, dossiers, payments, pricingRules, rooms, tenants } from "../../db/schema";
 
 function getDb() {
   const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL! });
@@ -98,6 +98,7 @@ export async function deleteBookingsByEmail(tenantId: string, email: string): Pr
     .where(and(eq(bookings.tenantId, tenantId), eq(bookings.guestEmail, email)))
     .returning({ dossierId: bookings.dossierId });
   if (gone.length > 0) {
+    await db.delete(payments).where(inArray(payments.dossierId, gone.map((g) => g.dossierId)));
     await db.delete(dossiers).where(inArray(dossiers.id, gone.map((g) => g.dossierId)));
   }
   await pool.end();
@@ -196,5 +197,24 @@ export async function deletePricingRulesByName(tenantId: string, name: string): 
   await db
     .delete(pricingRules)
     .where(and(eq(pricingRules.tenantId, tenantId), eq(pricingRules.name, name)));
+  await pool.end();
+}
+
+/** Paiement en ligne reçu (session Checkout en mode réel) sur le dossier de cet e-mail. */
+export async function insertLivePayment(tenantId: string, email: string): Promise<void> {
+  const { db, pool } = getDb();
+  const [d] = await db.select({ id: dossiers.id }).from(dossiers)
+    .where(and(eq(dossiers.tenantId, tenantId), eq(dossiers.guestEmail, email))).limit(1);
+  await db.insert(payments).values({
+    tenantId, dossierId: d.id, amount: "200", status: "paid", stripeSessionId: `cs_live_e2e_${d.id}`,
+  });
+  await pool.end();
+}
+
+/** Remet « lien de réservation partagé » à faux (case cochée depuis le tableau de bord). */
+export async function resetBookingLinkShared(tenantId: string): Promise<void> {
+  const { db, pool } = getDb();
+  await db.update(tenants).set({ config: sql`coalesce(${tenants.config}, '{}'::jsonb) - 'bookingLinkShared'` })
+    .where(eq(tenants.id, tenantId));
   await pool.end();
 }

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 import fs from "fs";
 import path from "path";
-import { deleteBookingsByEmail, deleteRoomsByName, getRoomsByName, insertBookings } from "../helpers/intake";
+import { deleteBookingsByEmail, deleteRoomsByName, getRoomsByName, insertBookings, insertLivePayment, resetBookingLinkShared } from "../helpers/intake";
 import { todayStart } from "../../lib/date-windows";
 
 /**
@@ -201,7 +201,17 @@ test.describe("Admin — États vides", () => {
       await page.reload();
       await expect(page.getByText("Occupation ce soir")).toBeVisible();
       await expect(page.locator("[data-ical-nudge]")).toHaveCount(0);
+
+      // Réservations en direct : lien partagé, puis premier paiement en ligne → la carte disparaît d'emblée
+      const direct = page.locator("[data-direct-booking-setup]");
+      await direct.getByRole("button", { name: "J’ai partagé le lien" }).click();
+      await expect(direct).toContainText("Lien de réservation partagé.");
+      await insertLivePayment(ctx.emptyTenantId, EMAIL);
+      await page.goto(`${ORIGIN}/admin`);
+      await expect(page.getByText("Paiements directs", { exact: true })).toBeVisible();
+      await expect(direct).toHaveCount(0);
     } finally {
+      await resetBookingLinkShared(ctx.emptyTenantId);
       await deleteBookingsByEmail(ctx.emptyTenantId, EMAIL);
       await deleteRoomsByName(ctx.emptyTenantId, ROOM);
     }

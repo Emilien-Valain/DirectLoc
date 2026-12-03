@@ -67,7 +67,8 @@ export default async function AdminDashboard() {
 
       <NetworkCounter month={networkMonth} total={networkTotal} status={network} />
 
-      {setup.rooms && !setup.demo && (
+      {/* Un paiement en ligne reçu et le lien partagé : tout est en place, pas besoin d'attendre Stripe pour cacher la carte. */}
+      {setup.rooms && !setup.demo && !(setup.firstPaid && setup.shared) && (
         <DirectBookingSetup hasAccount={setup.hasAccount} shared={setup.shared} firstPaid={setup.firstPaid} />
       )}
 
