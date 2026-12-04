@@ -184,9 +184,23 @@ test.describe("Vitrine : partenaires et rappel", () => {
       await expect.poll(() => sink.find("callback_requested").length).toBe(before + 1);
       const e = sink.find("callback_requested").at(-1)!;
       expect(e.distinct_id).toBe(distinctId);
-      expect(e.properties).toMatchObject({ surface: "vitrine", partner_code: "agence-42" });
+      // next dev → "development" : exclu par le filtre « comptes de test » de PostHog.
+      expect(e.properties).toMatchObject({ surface: "vitrine", partner_code: "agence-42", environment: "development", source_page: "/" });
       await expect.poll(() => mails.mails.length).toBe(1);
       expect(mails.mails[0].raw).toContain("agence-42");
+    } finally {
+      await mails.stop();
+    }
+  });
+
+  test("rappel depuis /commission-airbnb → source_page de la page éditoriale", async ({ page }) => {
+    const mails = await startSmtpSink();
+    try {
+      await page.goto(`${VITRINE}/commission-airbnb`);
+      const before = sink.find("callback_requested").length;
+      await submit(page);
+      await expect.poll(() => sink.find("callback_requested").length).toBe(before + 1);
+      expect(sink.find("callback_requested").at(-1)!.properties.source_page).toBe("/commission-airbnb");
     } finally {
       await mails.stop();
     }

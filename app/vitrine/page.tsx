@@ -4,6 +4,11 @@ import { DirectLocMark } from "@/components/brand/DirectLocMark";
 import { CallbackForm } from "./CallbackForm";
 import { CalendarFigure } from "./CalendarFigure";
 import { Bareme } from "./Bareme";
+import type { Metadata } from "next";
+import JsonLd from "@/components/public/JsonLd";
+import { GUIDES, vitrineGraph, vitrineOrigin } from "./site";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 // ── Feuille du mois de démonstration (gîte fictif) ───────────────────────────
 
@@ -106,9 +111,10 @@ const FAQ: { q: string; a: string }[] = [
   },
 ];
 
-export default function VitrinePage() {
+export default async function VitrinePage() {
   return (
     <>
+      <JsonLd data={vitrineGraph(await vitrineOrigin())} />
       <a className="alm-skip" href="#rappel">Aller au formulaire de rappel</a>
       <header className="alm-cover">
         <nav className="alm-nav" aria-label="Navigation principale">
@@ -298,6 +304,10 @@ export default function VitrinePage() {
         </div>
         <div id="rappel-bas" tabIndex={-1}><CallbackForm id="cb-end" title="Émilien vous rappelle" /></div>
         <p className="alm-colophon">DirectLoc · réservation directe pour les hébergeurs de Vendée Bocage et du Puy du Fou · directloc.app</p>
+        <nav className="alm-foot-guides" aria-label="À lire">
+          <b>À lire</b>
+          {GUIDES.map((g) => <Link key={g.path} href={g.path}>{g.title}</Link>)}
+        </nav>
         <nav className="alm-foot-legal" aria-label="Informations légales">
           <a href="/mentions-legales">Mentions légales</a>
           <a href="/confidentialite">Politique de confidentialité</a>

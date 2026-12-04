@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { eq, and } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { tenants, rooms } from "@/db/schema";
+import { GUIDES } from "@/app/vitrine/site";
 
 type Photo = { id: string; filename: string; url: string; position: number };
 
@@ -11,12 +12,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const tenantId = headersList.get("x-tenant-id");
 
   if (!tenantId) {
-    // Site vitrine : seule la page d'accueil est indexable.
+    // Site vitrine : l'accueil et les pages éditoriales.
     const host = (headersList.get("host") ?? "").split(":")[0];
     const marketing = process.env.MARKETING_HOST;
     if (!marketing || (host !== marketing && host !== `www.${marketing}`)) return [];
     const proto = headersList.get("x-forwarded-proto") ?? "https";
-    return [{ url: `${proto}://${headersList.get("host")}`, changeFrequency: "monthly", priority: 1 }];
+    const base = `${proto}://${headersList.get("host")}`;
+    return [
+      { url: base, changeFrequency: "monthly", priority: 1 },
+      ...GUIDES.map((g) => ({ url: `${base}${g.path}`, changeFrequency: "monthly" as const, priority: 0.7 })),
+    ];
   }
 
   const tenant = await db.query.tenants.findFirst({

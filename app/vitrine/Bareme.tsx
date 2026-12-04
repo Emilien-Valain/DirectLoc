@@ -10,9 +10,9 @@ function plan(units: number) {
   return { name: "Grand", monthly: 119 + (units - 6) * 8 };
 }
 
-export function Bareme() {
+export function Bareme({ defaultRate = "17" }: { defaultRate?: string }) {
   const [basket, setBasket] = useState("666");
-  const [rate, setRate] = useState("17");
+  const [rate, setRate] = useState(defaultRate);
   const [units, setUnits] = useState("1");
   const count = Number(units);
   const valid = Number.isInteger(count) && count > 0 && Number(basket) > 0 && Number(rate) >= 0 && Number(rate) <= 100 && rate !== "";

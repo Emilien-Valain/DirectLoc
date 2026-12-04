@@ -19,6 +19,8 @@ const callbackSchema = z.object({
   place: z.string().trim().max(120, "120 caractères maximum").optional().default(""),
   website: z.string().max(0).optional(), // champ piège anti-robots, laissé vide par un humain
   ref: z.string().optional().transform(partnerCode), // code partenaire (?ref=), ignoré s'il est malformé
+  // Page d'où part la demande (/, /commission-airbnb…) ; ignorée si ce n'est pas un chemin simple.
+  page: z.string().optional().transform((p) => (p && /^\/[a-z0-9\-/]{0,60}$/.test(p) ? p : undefined)),
 });
 
 export async function requestCallback(_prev: CallbackState, formData: FormData): Promise<CallbackState> {
@@ -40,6 +42,6 @@ export async function requestCallback(_prev: CallbackState, formData: FormData):
     console.error("[callback] envoi impossible", e);
     return { error: "La demande n'a pas pu partir. Réessayez dans un instant." };
   }
-  captureServer("callback_requested", { surface: "vitrine", tenant_id: null, partner_code: parsed.data.ref }, await browserDistinctId());
+  captureServer("callback_requested", { surface: "vitrine", tenant_id: null, partner_code: parsed.data.ref, source_page: parsed.data.page }, await browserDistinctId());
   return { ok: true };
 }

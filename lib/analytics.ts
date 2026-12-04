@@ -34,11 +34,13 @@ export async function browserDistinctId(): Promise<string | undefined> {
 export function captureServer(event: string, properties: Record<string, unknown>, distinctId?: string) {
   const key = process.env.POSTHOG_KEY;
   if (!key) return;
+  // Pas de $host côté serveur : `environment` permet d'exclure `next dev` (.env.local a la vraie clé).
+  const tagged = { ...properties, environment: process.env.NODE_ENV };
   const body = JSON.stringify({
     api_key: key,
     event,
     distinct_id: distinctId ?? crypto.randomUUID(),
-    properties: distinctId ? properties : { ...properties, $process_person_profile: false },
+    properties: distinctId ? tagged : { ...tagged, $process_person_profile: false },
   });
   after(async () => {
     try {

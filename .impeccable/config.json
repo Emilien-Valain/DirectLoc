@@ -47,6 +47,18 @@
         ],
         "createdAt": "2026-11-26T22:02:40.710Z",
         "reason": "Brief 2c fourni par l'utilisateur : lettres rayées « Greetings from » (background-clip:text) = motif signature du template"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "archivo",
+        "createdAt": "2026-12-04T22:48:25.789Z",
+        "reason": "Vitrine Almanach font, already loaded in app/vitrine/layout.tsx via next/font"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "big shoulders",
+        "createdAt": "2026-12-04T22:48:25.802Z",
+        "reason": "Vitrine Almanach display font, already loaded in app/vitrine/layout.tsx via next/font"
       }
     ]
   }

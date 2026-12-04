@@ -325,3 +325,18 @@
 .alm-coupon .alm-coupon-note { margin: 14px 0 0; font: 500 14px/1.4 var(--ui); color: var(--ink-soft); }
 .alm-coupon .alm-coupon-note a { color: var(--cover); font-weight: 600; }
 .alm-foot-legal { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 0; font: 500 14px var(--ui); color: var(--cover-ink); }
+
+/* ── Pages éditoriales (/commission-airbnb, /a-propos) ─────────────────── */
+.alm-article h3 { margin: 26px 0 0; font: 700 1.25rem/1.25 var(--ui); }
+.alm-article .alm-article-lede { font-size: 1.2rem; line-height: 1.5; }
+.alm-article-table { width: 100%; margin-top: 18px; border-collapse: collapse; font: 500 16px/1.4 var(--ui); }
+.alm-article-table caption { text-align: left; font: italic 400 15px var(--serif); color: var(--ink-soft); padding-bottom: 6px; }
+.alm-article-table th, .alm-article-table td { padding: 10px 12px 10px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+.alm-article-table thead th { font-weight: 700; border-bottom: 2px solid var(--ink); }
+.alm-article-table tbody th { font-weight: 600; }
+.alm-article .alm-bareme { margin-top: 16px; }
+.alm-article-more { margin-top: 40px; }
+.alm-foot-guides { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 24px; margin: 24px 0 0; font: 500 15px var(--ui); color: var(--cover-ink); }
+.alm-foot-guides b { color: var(--gold); text-transform: uppercase; letter-spacing: 0.08em; font-size: 13px; }
+.alm-foot-guides a { color: var(--paper); }
+@media (max-width: 760px) { .alm-article-table { font-size: 14px; } .alm-article-table th, .alm-article-table td { padding-right: 8px; } }
