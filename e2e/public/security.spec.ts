@@ -156,11 +156,11 @@ test.describe("Sécurité — Validation des entrées", () => {
     expect(withExt.status()).toBe(200);
     expect(await withExt.text()).toMatch(/^BEGIN:VCALENDAR\r\n[\s\S]*END:VCALENDAR\r\n$/);
     expect((await request.get("/api/ical/not-a-uuid.ics")).status()).toBe(404);
-    // Booking.com refuse une réponse gzip/chunked ou en attachment : .ics brut avec Content-Length
+    // Booking.com refuse un export gzippé ou servi en attachment (le chunked passe)
     const h = withExt.headers();
     expect(h["content-disposition"]).toBeUndefined();
     expect(h["content-encoding"] ?? "identity").toBe("identity");
-    expect(Number(h["content-length"])).toBeGreaterThan(0);
+    expect(h["cache-control"]).toContain("no-transform");
   });
 
   test("API availability rejette des dates malformées", async ({

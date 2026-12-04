@@ -86,16 +86,14 @@ export async function GET(
     .filter((line) => line !== "")
     .join("\r\n") + "\r\n"; // RFC 5545 : chaque ligne finit par CRLF, la dernière aussi
 
-  // Le poller Booking.com (Bookings::HTTP) rejette la réponse gzip/chunked que
-  // Traefik (middleware compress) et Next produisaient, alors qu'il accepte un .ics
-  // brut avec Content-Length. Content-Encoding: identity → Traefik ne compresse pas ;
-  // no-transform → Next ne compresse pas. Pas de Content-Disposition: attachment.
-  const body = new TextEncoder().encode(ics);
-  return new NextResponse(body, {
+  // Le poller Booking.com (Bookings::HTTP) refuse un export gzippé. Le gzip vient
+  // de Traefik (middleware gzip-sse de Coolify), contourné par le routeur
+  // /data/coolify/proxy/dynamic/ical-nogzip.yaml ; no-transform empêche Next de
+  // compresser à son tour. Next sert la réponse en chunked (il retire tout
+  // Content-Length posé ici) : Booking l'accepte. Pas de Content-Disposition.
+  return new NextResponse(ics, {
     headers: {
       "Content-Type": "text/calendar; charset=utf-8",
-      "Content-Length": String(body.byteLength),
-      "Content-Encoding": "identity",
       "Cache-Control": "no-cache, no-store, must-revalidate, no-transform",
     },
   });
