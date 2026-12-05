@@ -12,7 +12,7 @@ const ui = Archivo({ variable: "--alm-ui", subsets: ["latin"], weight: ["500", "
 
 const TITLE = "DirectLoc — votre site de réservation, zéro commission";
 const DESCRIPTION =
-  "Un site de réservation à votre nom pour votre gîte ou chambre d'hôtes : zéro commission, calendriers Airbnb et Booking synchronisés, installé avec vous depuis la Vendée.";
+  "Un site de réservation à votre nom pour gîte ou chambre d'hôtes : zéro commission, calendriers Airbnb et Booking synchronisés, installé depuis la Vendée.";
 
 // metadataBase : les canonicals et images relatifs deviennent absolus sur l'hôte servi.
 export async function generateMetadata(): Promise<Metadata> {

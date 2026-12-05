@@ -7,7 +7,7 @@ import { startSmtpSink } from "../helpers/smtp-sink";
  */
 
 const VITRINE = "http://directloc.localhost:3001";
-const PAGES = ["/", "/commission-airbnb", "/a-propos"] as const;
+const PAGES = ["/", "/commission-airbnb", "/a-propos", "/mentions-legales"] as const;
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "10.10.0.44" } });
 
@@ -26,6 +26,10 @@ test.describe("Vitrine — référencement", () => {
       await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", `${VITRINE}/og`);
       await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute("content", "DirectLoc");
       await expect(page.locator('meta[property="og:locale"]')).toHaveAttribute("content", "fr_FR");
+      // Bing Webmaster : « meta description too short or too long » hors 25 à 160 caractères.
+      const description = await page.locator('meta[name="description"]').getAttribute("content");
+      expect(description?.length ?? 0).toBeGreaterThanOrEqual(25);
+      expect(description?.length ?? 0).toBeLessThanOrEqual(160);
       await expect(page.locator("h1")).toHaveCount(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => window.innerWidth));
     });

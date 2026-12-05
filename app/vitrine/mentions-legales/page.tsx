@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { EDITOR } from "../legal";
 import { LegalShell } from "../LegalShell";
 
-export const metadata: Metadata = { title: "Mentions légales — DirectLoc", alternates: { canonical: "/mentions-legales" } };
+export const metadata: Metadata = { title: "Mentions légales — DirectLoc", description: "Éditeur, hébergeur et données personnelles du site directloc.app.", alternates: { canonical: "/mentions-legales" } };
 
 export default function MentionsLegales() {
   return (
