@@ -3,6 +3,7 @@ import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { bookings, disputes } from "@/db/schema";
 import { sendDisputeAlert } from "@/lib/email";
+import { creditLostDispute } from "@/lib/credit-notes";
 import { loadEmailContext } from "@/lib/queries/bookings";
 import { idOf, resolveEventPayment, tenantAdminEmails } from "@/lib/refund-sync";
 import { disputeIsFinal, disputeIsOpen, disputeReasonFr, nextDisputeStatus } from "@/lib/dispute-evidence";
@@ -70,6 +71,10 @@ export async function handleDisputeEvent(event: Stripe.Event): Promise<"ignored"
     return updated;
   });
   if (!row) return "ignored";
+
+  // Litige perdu = argent repris, compté comme remboursé : avoir si le Dossier était déjà facturé
+  // (un seul par litige ; erreur → 500, Stripe rejoue).
+  if (row.status === "lost") await creditLostDispute(row.tenantId, row.id);
 
   // Une seule alerte, réservée par un UPDATE conditionnel (deux livraisons simultanées : une seule passe).
   if (disputeIsOpen(row.status)) {

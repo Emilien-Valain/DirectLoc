@@ -1,5 +1,6 @@
 "use server";
 
+import { creditLostDispute } from "@/lib/credit-notes";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/session";
@@ -40,7 +41,11 @@ export async function respondToDispute(
 export async function acceptDisputeAction(dossierId: string, disputeId: string) {
   const { session, tenantId } = await requireSession();
   try {
-    await acceptDispute(tenantId, disputeId);
+    const { status } = await acceptDispute(tenantId, disputeId);
+    // Accepté = perdu : avoir si le Dossier est facturé (le webhook `charge.dispute.closed` le ferait aussi).
+    if (status === "lost") {
+      await creditLostDispute(tenantId, disputeId).catch((e) => console.error("[invoice] avoir du litige en erreur:", e));
+    }
   } catch (e) {
     if (e instanceof DisputeActionError) return { error: e.message };
     throw e;

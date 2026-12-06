@@ -10,6 +10,8 @@ export type CatalogFee = {
   label: string;
   price: number;
   unit: ExtraUnit;
+  /** Taux de TVA (%) ; sans effet pour un vendeur en franchise. */
+  vatRate: number;
   /** Vide = toutes les chambres. */
   roomIds: string[];
   active: boolean;
@@ -26,6 +28,7 @@ export async function getFeesByTenant(tenantId: string, { activeOnly = false } =
     label: f.label,
     price: parseFloat(f.price),
     unit: f.unit,
+    vatRate: parseFloat(f.vatRate),
     roomIds: f.roomIds,
     active: f.active,
   }));

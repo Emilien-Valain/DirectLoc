@@ -10,6 +10,8 @@ export type CatalogExtra = {
   description: string | null;
   price: number;
   unit: ExtraUnit;
+  /** Taux de TVA (%) ; sans effet pour un vendeur en franchise. */
+  vatRate: number;
   /** Nombre au choix du client ; null = pas de choix (voir `chosenMax`). */
   maxQuantity: number | null;
   /** Chambres qui la proposent ; vide = toutes (`matchesRoom`). */
@@ -30,6 +32,7 @@ export async function getExtrasByTenant(tenantId: string, { activeOnly = false }
     description: x.description,
     price: parseFloat(x.price),
     unit: x.unit,
+    vatRate: parseFloat(x.vatRate),
     maxQuantity: x.maxQuantity,
     roomIds: x.roomIds,
     active: x.active,
@@ -53,6 +56,7 @@ export async function getBookingLines(bookingId: string) {
     label: l.label,
     unit: l.unit,
     unitPrice: parseFloat(l.unitPrice),
+    vatRate: l.vatRate === null ? null : parseFloat(l.vatRate),
     chosen: l.chosen,
     quantity: l.quantity,
     total: parseFloat(l.total),

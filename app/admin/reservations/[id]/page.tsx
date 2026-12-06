@@ -19,8 +19,9 @@ import { balanceDue, grandTotal } from "@/lib/extras";
 import { ChannelTag, PrimaryButton, StatusBadge, StatusBanner } from "@/components/admin/ui";
 import { db } from "@/lib/db";
 import { getDossierRefunds, hasOpenDispute, refundedTotal } from "@/lib/refunds";
-import { cancellationRefund, cents } from "@/lib/refund-amounts";
-import { CancelRefundFields } from "@/components/admin/RefundForms";
+import { cancellationRefund, cents, refundSuggestion, uniqueShortcuts } from "@/lib/refund-amounts";
+import { CancelRefundFields, RefundButton } from "@/components/admin/RefundForms";
+import { DossierInvoicing } from "@/components/admin/DossierInvoicing";
 
 // Statut du paiement en ligne → libellé hôte + couleur de badge (palette des statuts).
 const PAYMENT_LABEL: Record<string, { label: string; tone: string }> = {
@@ -38,10 +39,10 @@ export default async function ReservationDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ enregistree?: string; annulee?: string; modifiee?: string; rembourse?: string }>;
+  searchParams: Promise<{ enregistree?: string; annulee?: string; modifiee?: string; rembourse?: string; facturation?: string; facture?: string }>;
 }) {
   const { id } = await params;
-  const { enregistree, annulee, modifiee, rembourse } = await searchParams;
+  const { enregistree, annulee, modifiee, rembourse, facturation, facture } = await searchParams;
   const { tenantId } = await requireSession();
   await completeFinishedStays(tenantId);
   const [reservation, payment, dossier] = await Promise.all([
@@ -190,7 +191,7 @@ export default async function ReservationDetailPage({
           <StatusBanner variant="error">
             <span data-refund-banner>
               Annulation faite, mais le remboursement n&apos;a pas pu être fait (Stripe a refusé ou est injoignable) : rien
-              n&apos;a été remboursé. Réessayez depuis la fiche du Dossier.
+              n&apos;a été remboursé. Réessayez depuis le bouton Rembourser de cette fiche.
             </span>
           </StatusBanner>
         )}
@@ -465,6 +466,28 @@ export default async function ReservationDetailPage({
               )
             }
           />
+          {onlinePaid && !group && (
+            <div className="flex items-center justify-end gap-2 flex-wrap px-4 sm:px-5 py-1.5" data-refund-actions>
+              {refundable > 0 || dispute ? (
+                <RefundButton
+                  dossierId={reservation.dossierId}
+                  returnBookingId={id}
+                  refundable={refundable}
+                  guestEmail={reservation.guestEmail}
+                  disabledReason={dispute ? "Litige en cours, répondez-y d'abord." : undefined}
+                  defaultAmount={0}
+                  shortcuts={uniqueShortcuts([
+                    refundSuggestion(dossierRow?.cancellationLevel, dossierRow?.checkIn ?? reservation.checkIn, new Date(), cents(payment!.amount), refundable),
+                    { label: "Tout le restant", amount: refundable },
+                  ])}
+                />
+              ) : (
+                <span className="text-[12.5px]" style={{ color: "var(--admin-text-muted)" }}>
+                  {payment?.stripePaymentId ? "Paiement entièrement remboursé." : "Sans référence Stripe : remboursez depuis votre tableau de bord Stripe."}
+                </span>
+              )}
+            </div>
+          )}
           <Row label="Origine" value={<ChannelTag channel={reservation.source} />} />
         </Section>
 
@@ -479,6 +502,30 @@ export default async function ReservationDetailPage({
           </Section>
         )}
       </div>
+
+      {/* Facturation (ADR-0014) : portée par le Dossier. Une chambre = mêmes cartes que sur la fiche Dossier. */}
+      {group ? (
+        <Link
+          href={dossierHref}
+          data-invoicing-link
+          className="flex items-center justify-between gap-3 rounded-[var(--admin-radius)] px-4 py-3 min-h-[44px]"
+          style={{ background: "var(--admin-surface)", border: "1px solid var(--admin-border)", color: "var(--admin-text-muted)" }}
+        >
+          <span className="text-[13px] leading-[1.45]">
+            <strong className="font-bold" style={{ color: "var(--admin-text)" }}>Facturation :</strong> sur la fiche du Dossier
+          </span>
+          <span className="text-[13px] font-semibold whitespace-nowrap" style={{ color: "var(--admin-primary)" }}>Dossier →</span>
+        </Link>
+      ) : (
+        <>
+          {facturation === "1" && (
+            <StatusBanner variant="success">
+              <span data-billing-flash>Destinataire de la facture enregistré.</span>
+            </StatusBanner>
+          )}
+          <DossierInvoicing tenantId={tenantId} dossierId={reservation.dossierId} returnBookingId={id} flash={facture} />
+        </>
+      )}
 
       <ReservationPdfActions bookingId={id} />
     </div>

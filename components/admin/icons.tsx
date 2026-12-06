@@ -39,6 +39,13 @@ export const Icon = {
       <line x1="9" y1="16" x2="12" y2="16" />
     </svg>
   ),
+  Invoices: (p: IconProps) => (
+    <svg {...base(p)}>
+      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2z" />
+      <line x1="9" y1="8" x2="15" y2="8" />
+      <line x1="9" y1="12" x2="15" y2="12" />
+    </svg>
+  ),
   Rooms: (p: IconProps) => (
     <svg {...base(p)}>
       <path d="M2 20h20M4 20V9l8-5 8 5v11" />

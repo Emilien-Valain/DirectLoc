@@ -113,6 +113,7 @@ export default async function AdminDashboard() {
 
               {/* Rappel de mise en route, pas une tâche du jour : après le planning du jour. */}
               {!setup.legal && <LegalNudge />}
+              {setup.rooms && setup.invoicingMissing.length > 0 && <InvoicingNudge missing={setup.invoicingMissing} />}
               {showIcalNudge && <IcalNudge />}
 
               <WeekPlan items={week} />
@@ -207,6 +208,38 @@ function NetworkCounter({
           Votre établissement est actuellement hors du réseau.
         </p>
       )}
+    </section>
+  );
+}
+
+// Infos du vendeur incomplètes : aucune facture ne sera émise tant qu'elles manquent.
+function InvoicingNudge({ missing }: { missing: string[] }) {
+  return (
+    <section
+      aria-labelledby="invoicing-nudge-title"
+      data-invoicing-nudge
+      className="flex flex-wrap items-center gap-x-5 gap-y-3 px-5 py-4 rounded-[var(--admin-radius)]"
+      style={{
+        background: "var(--admin-primary-light)",
+        border: "1px solid color-mix(in srgb, var(--admin-primary) 25%, transparent)",
+      }}
+    >
+      <div className="flex-1 min-w-[240px]">
+        <h2 id="invoicing-nudge-title" className="text-[13.5px] font-bold" style={{ color: "var(--admin-text)" }}>
+          Complétez vos infos de facturation
+        </h2>
+        <p className="text-[12.5px] leading-[1.5] mt-0.5" style={{ color: "var(--admin-text-muted)" }}>
+          Il manque : {missing.join(", ")}. Tant que ce n&apos;est pas fait, vos voyageurs ne reçoivent aucune facture.
+        </p>
+      </div>
+      <Link
+        href="/admin/parametres?tab=documents"
+        className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold underline-offset-4 hover:underline"
+        style={{ color: "var(--admin-primary)" }}
+      >
+        Compléter
+        <Icon.ArrowRight size={14} />
+      </Link>
     </section>
   );
 }

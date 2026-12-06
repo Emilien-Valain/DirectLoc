@@ -9,6 +9,7 @@ import type { TenantConfig } from "@/lib/tenant-context";
 import { getExtrasByTenant } from "@/lib/queries/extras";
 import { getFeesByTenant } from "@/lib/queries/fees";
 import { isDemoTenant } from "@/lib/demo";
+import { fetchStripeIdentity } from "@/lib/stripe-identity";
 
 export const metadata = { title: "Paramètres" };
 
@@ -39,6 +40,11 @@ export default async function ParametresPage() {
       legalNoticeText: tenants.legalNoticeText,
       privacyText: tenants.privacyText,
       legalPublishedAt: tenants.legalPublishedAt,
+      legalAddress: tenants.legalAddress,
+      vatRegime: tenants.vatRegime,
+      vatNumber: tenants.vatNumber,
+      invoicingEnabled: tenants.invoicingEnabled,
+      accommodationVatRate: tenants.accommodationVatRate,
     })
     .from(tenants)
     .where(eq(tenants.id, tenantId))
@@ -75,6 +81,8 @@ export default async function ParametresPage() {
     isDemoTenant(tenantId),
   ]);
 
+  const stripeIdentity = tenant.stripeAccountId && !demo ? await fetchStripeIdentity(tenant.stripeAccountId) : null;
+
   return (
     <Suspense fallback={null}>
       <SettingsPageClient
@@ -102,6 +110,16 @@ export default async function ParametresPage() {
         extras={extras}
         fees={fees}
         demo={demo}
+        invoicing={{
+          legalName: tenant.legalName,
+          siret: tenant.siret,
+          legalAddress: tenant.legalAddress,
+          vatRegime: tenant.vatRegime,
+          vatNumber: tenant.vatNumber,
+          invoicingEnabled: tenant.invoicingEnabled,
+          accommodationVatRate: tenant.accommodationVatRate,
+          stripeIdentity,
+        }}
         legal={{
           base: {
             name: tenant.name,

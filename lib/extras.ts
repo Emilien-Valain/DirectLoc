@@ -116,6 +116,8 @@ export type ExtraLine = {
   label: string;
   unit: ExtraUnit;
   unitPrice: number;
+  /** Taux de TVA (%) copié du catalogue ; absent pour la taxe de séjour (hors champ TVA). */
+  vatRate?: number | null;
   /** Nombre choisi par le client ; null ou absent = tout le séjour (voir `resolveChosen`). */
   chosen?: number | null;
   quantity: number;
@@ -129,7 +131,7 @@ const cents = (n: number) => Math.round(n * 100);
 
 /** Une ligne au prix donné (catalogue ou figé), quantité recalculée. Montants au centime. */
 export function priceExtraLine(
-  extra: { sourceId: string | null; label: string; unit: ExtraUnit; unitPrice: number },
+  extra: { sourceId: string | null; label: string; unit: ExtraUnit; unitPrice: number; vatRate?: number | null },
   stay: StaySize,
   chosen: number | null = null,
 ): ExtraLine {

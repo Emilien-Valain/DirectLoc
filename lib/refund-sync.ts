@@ -3,6 +3,7 @@ import { and, asc, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { bookings, dossiers, payments, refunds, tenants, userTenants, users } from "@/db/schema";
 import { isDemoTenant } from "@/lib/demo";
+import { creditRefund } from "@/lib/credit-notes";
 import { sendRefundFailedAlert } from "@/lib/email";
 import { loadEmailContext } from "@/lib/queries/bookings";
 import { notifyGuestRefund, refundStatusFromStripe, type RefundStatus } from "@/lib/refunds";
@@ -140,7 +141,12 @@ async function syncOne(
       return false;
     }
     const next = nextStatus(cur.status, status);
-    if (next === cur.status) return false;
+    // Effectué : avoir si le Dossier était déjà facturé (idempotent : une re-livraison rattrape un avoir
+    // manqué, jamais un second). Erreur → 500, Stripe rejoue.
+    if (next === cur.status) {
+      if (next === "succeeded") await creditRefund(p.tenantId, cur.id);
+      return false;
+    }
     // Conditionnel : deux livraisons simultanées ne notifient qu'une fois.
     const updated = await db
       .update(refunds)
@@ -148,6 +154,7 @@ async function syncOne(
       .where(and(eq(refunds.id, cur.id), ne(refunds.status, next)))
       .returning({ id: refunds.id });
     if (updated.length > 0 && next === "failed") await alertRefundFailed(p.tenantId, p.dossierId, cur.amount, failureReason);
+    if (next === "succeeded") await creditRefund(p.tenantId, cur.id);
     return false;
   }
 
@@ -175,6 +182,7 @@ async function syncOne(
 
   if (status === "failed") await alertRefundFailed(p.tenantId, p.dossierId, amount, failureReason);
   else await notifyGuestRefund(p.tenantId, p.dossierId, refund.amount / 100);
+  if (status === "succeeded") await creditRefund(p.tenantId, inserted[0].id);
   return false;
 }
 

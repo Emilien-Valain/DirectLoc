@@ -25,6 +25,7 @@ import { canRespond, disputeIsOpen, disputeReasonFr } from "@/lib/dispute-eviden
 import { disputeBanner, disputeDay, disputeStripeUrl } from "@/lib/dispute-display";
 import { acceptDisputeAction } from "@/lib/actions/disputes";
 import { isDemoTenant } from "@/lib/demo";
+import { Card, DossierInvoicing, Row } from "@/components/admin/DossierInvoicing";
 import { cancellationRefund, cents, refundSuggestion, uniqueShortcuts } from "@/lib/refund-amounts";
 import { CancelRefundFields, RefundButton } from "@/components/admin/RefundForms";
 
@@ -71,6 +72,8 @@ export default async function DossierPage({
     "chambre-ajoutee"?: string;
     rembourse?: string;
     litige?: string;
+    facturation?: string;
+    facture?: string;
   }>;
 }) {
   const { id } = await params;
@@ -184,6 +187,11 @@ export default async function DossierPage({
         {query.litige === "accepte" && (
           <StatusBanner variant="success">
             <span data-dispute-flash>Litige accepté : la banque garde le montant pour le voyageur.</span>
+          </StatusBanner>
+        )}
+        {query.facturation === "1" && (
+          <StatusBanner variant="success">
+            <span data-billing-flash>Destinataire de la facture enregistré.</span>
           </StatusBanner>
         )}
         {query.enregistre && (
@@ -638,6 +646,8 @@ export default async function DossierPage({
         </p>
       </Card>
 
+      <DossierInvoicing tenantId={tenantId} dossierId={dossier.id} flash={query.facture} />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <ReservationPdfActions dossierId={dossier.id} />
         {active.length > 0 && (
@@ -691,24 +701,6 @@ export default async function DossierPage({
   );
 }
 
-function Card({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <section
-      className="py-4"
-      style={{
-        background: "var(--admin-surface)",
-        border: "1px solid var(--admin-border)",
-        borderRadius: "var(--admin-radius)",
-      }}
-    >
-      <h2 className="text-[12px] font-bold uppercase px-4 sm:px-5 mb-2.5" style={{ color: "var(--admin-text-muted)", letterSpacing: "0.06em" }}>
-        {label}
-      </h2>
-      {children}
-    </section>
-  );
-}
-
 function Move({
   label,
   date,
@@ -759,15 +751,3 @@ function Move({
   );
 }
 
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex justify-between items-center gap-3 px-4 sm:px-5 py-1.5">
-      <span className="text-[13px] flex-shrink-0" style={{ color: "var(--admin-text-muted)" }}>
-        {label}
-      </span>
-      <span className="text-[13px] font-semibold text-right min-w-0 break-words" style={{ color: "var(--admin-text)" }}>
-        {value}
-      </span>
-    </div>
-  );
-}

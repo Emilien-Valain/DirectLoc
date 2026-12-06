@@ -20,6 +20,20 @@ export async function dossierSizes(tenantId: string, dossierIds: string[]): Prom
   return new Map(rows.map((r) => [r.dossierId, Number(r.n)]));
 }
 
+/** Id de la réservation de chaque Dossier (au moins une ; utile pour les Dossiers d'une seule chambre). */
+export async function singleBookingIds(tenantId: string, dossierIds: string[]): Promise<Map<string, string>> {
+  const ids = [...new Set(dossierIds)];
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ dossierId: bookings.dossierId, id: bookings.id })
+    .from(bookings)
+    .where(and(eq(bookings.tenantId, tenantId), inArray(bookings.dossierId, ids)))
+    .orderBy(asc(bookings.createdAt), asc(bookings.id));
+  const out = new Map<string, string>();
+  for (const r of rows) if (!out.has(r.dossierId)) out.set(r.dossierId, r.id);
+  return out;
+}
+
 /** Dossier de la réservation (id + nombre de chambres) ; `undefined` si introuvable pour ce tenant. */
 export async function getBookingDossier(bookingId: string, tenantId: string) {
   if (!isUuid(bookingId)) return undefined;

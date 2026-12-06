@@ -26,6 +26,7 @@ async function values(tenantId: string, formData: FormData) {
       label: parsed.data.label,
       price: parseFloat(parsed.data.price.replace(",", ".")).toFixed(2),
       unit: parsed.data.unit,
+      ...(parsed.data.vatRate !== undefined ? { vatRate: parsed.data.vatRate } : {}),
       roomIds,
     },
   };

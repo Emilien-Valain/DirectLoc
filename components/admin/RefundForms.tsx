@@ -173,8 +173,11 @@ export function RefundButton({
   defaultAmount,
   guestEmail,
   disabledReason,
+  returnBookingId,
 }: {
   dossierId: string;
+  /** Fiche Réservation d'un Dossier d'une chambre : le résultat y revient. */
+  returnBookingId?: string;
   /** Centimes. */
   refundable: number;
   shortcuts: RefundShortcut[];
@@ -223,6 +226,7 @@ export function RefundButton({
             shortcuts={shortcuts}
             defaultAmount={defaultAmount}
             guestEmail={guestEmail}
+            returnBookingId={returnBookingId}
             onCancel={() => ref.current?.close()}
           />
         )}
@@ -238,10 +242,12 @@ function RefundDialogBody({
   shortcuts,
   defaultAmount,
   guestEmail,
+  returnBookingId,
   onCancel,
 }: {
   titleId: string;
   dossierId: string;
+  returnBookingId?: string;
   refundable: number;
   shortcuts: RefundShortcut[];
   defaultAmount: number;
@@ -249,7 +255,7 @@ function RefundDialogBody({
   onCancel: () => void;
 }) {
   const [requestId, setRequestId] = useState(newRequestId);
-  const [state, action, pending] = useActionState<RefundFormState, FormData>(refundDossier.bind(null, dossierId), null);
+  const [state, action, pending] = useActionState<RefundFormState, FormData>(refundDossier.bind(null, dossierId, returnBookingId ?? null), null);
   // Refus (Stripe compris) : nouvelle clé, sinon Stripe rejouerait l'erreur mémorisée pour l'ancienne.
   const [seen, setSeen] = useState(state);
   if (state !== seen) {

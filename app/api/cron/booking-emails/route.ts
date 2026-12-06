@@ -5,6 +5,7 @@ import { bookings, dossiers } from "@/db/schema";
 import { sendCheckInReminder, sendPostStayThankYou } from "@/lib/email";
 import { cancelOrphanPending, completeFinishedStays, loadDossierEmailContext } from "@/lib/queries/bookings";
 import { MAX_REMINDER_DAYS, reminderDays, reminderDue } from "@/lib/email-template";
+import { invoiceAttachment, issueInvoice } from "@/lib/invoices";
 import { todayStart } from "@/lib/date-windows";
 
 /**
@@ -14,6 +15,9 @@ import { todayStart } from "@/lib/date-windows";
  * - Rappel avant l'arrivée (un email par Dossier, dossiers.reminderSentAt IS NULL, chambres confirmed) : J-2 par défaut,
  *   délai réglé par l'hôte (config.reminderDaysBefore, 0 = désactivé) — voir reminderDue
  * - Remerciement post-séjour (un email par Dossier, chambres confirmed/completed, checkOut = hier, dossiers.thankYouSentAt IS NULL)
+ *   Avant l'envoi : émission de la facture du Dossier (issueInvoice, idempotent), jointe au remerciement.
+ *   Émission impossible (infos incomplètes, facturation coupée, OTA) ou en erreur → remerciement sans facture ;
+ *   un échec d'envoi ne défait jamais l'émission (la facture est validée avant l'email).
  * Et clôt les séjours terminés (confirmed → completed une fois le départ passé),
  * et libère les pending publics qui n'ont jamais atteint Stripe.
  *
@@ -34,7 +38,7 @@ export async function GET(request: NextRequest) {
   }
 
   const now = new Date();
-  const results = { reminders: 0, thankYous: 0, completed: 0, orphansCancelled: 0, errors: 0 };
+  const results = { reminders: 0, thankYous: 0, invoices: 0, completed: 0, orphansCancelled: 0, errors: 0 };
 
   try {
     results.completed = await completeFinishedStays();
@@ -129,9 +133,22 @@ export async function GET(request: NextRequest) {
         const ids = await confirmedIds(d.dossierId, ["confirmed", "completed"]);
         const ctx = await loadDossierEmailContext(ids, d.tenantId);
         if (!ctx) continue;
+        // Facture d'abord (même sans email voyageur) ; son échec ne bloque pas le remerciement.
+        let attachment: Awaited<ReturnType<typeof invoiceAttachment>> | undefined;
+        try {
+          const issued = await issueInvoice(d.tenantId, d.dossierId, now);
+          if (issued.ok) {
+            if (issued.created) results.invoices++;
+            attachment = await invoiceAttachment(issued.invoice);
+          }
+        } catch (err) {
+          console.error(`[booking-emails] Erreur facture dossier ${d.dossierId}:`, err);
+          results.errors++;
+        }
+        if (!ctx.emailData.guestEmail?.trim()) continue; // pas d'adresse : émission seule
         if (!(await claim(d.dossierId, "thankYouSentAt"))) continue;
         try {
-          await sendPostStayThankYou(ctx.emailData);
+          await sendPostStayThankYou(ctx.emailData, attachment);
         } catch (err) {
           await release(d.dossierId, "thankYouSentAt");
           throw err;

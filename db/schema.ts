@@ -11,12 +11,20 @@ import {
   index,
   uniqueIndex,
   unique,
+  primaryKey,
+  check,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import type { InvoiceSnapshot } from "@/lib/invoice-snapshot";
 
 // ─── TENANTS ────────────────────────────────────────────────────────────────
 
 /** Niveau des conditions d'annulation (lib/legal-documents.ts). `custom` = texte libre de l'hôte. */
 export const cancellationLevelEnum = pgEnum("cancellation_level", ["flexible", "moderate", "strict", "custom"]);
+
+/** Régime de TVA du vendeur (factures) : franchise en base (art. 293 B du CGI) ou assujetti. NULL sur le tenant = non renseigné. */
+export const vatRegimeEnum = pgEnum("vat_regime", ["franchise", "assujetti"]);
 
 export const tenants = pgTable(
   "tenants",
@@ -42,6 +50,16 @@ export const tenants = pgTable(
     privacyText: text("privacy_text"),
     // NULL = pas encore publiés : le site affiche des pages minimales, rien n'est accepté au paiement.
     legalPublishedAt: timestamp("legal_published_at"),
+    // ── Facturation (PRD facturation) : identité du vendeur sur les factures ──
+    // Adresse du siège (≠ adresse de l'établissement dans `config`).
+    legalAddress: text("legal_address"),
+    vatRegime: vatRegimeEnum("vat_regime"),
+    // N° de TVA intracommunautaire ; requis si assujetti. Jamais fourni par Stripe.
+    vatNumber: text("vat_number"),
+    // false = l'hôte facture avec son propre logiciel : DirectLoc n'émet rien.
+    invoicingEnabled: boolean("invoicing_enabled").notNull().default(true),
+    // Taux de TVA (%) de l'hébergement ; sert aux factures des assujettis (et à la taxe de séjour en %).
+    accommodationVatRate: decimal("accommodation_vat_rate", { precision: 5, scale: 2 }).notNull().default("10"),
     createdAt: timestamp("created_at").defaultNow(),
   },
   (table) => [index("tenants_domain_idx").on(table.domain)],
@@ -198,6 +216,11 @@ export const dossiers = pgTable(
     guestPhone: text("guest_phone"),
     guestAddress: text("guest_address"),
     guestCountry: text("guest_country"),
+    // Facture au nom d'une société (NULL = particulier, facturé au nom du voyageur). Modifiable
+    // tant qu'aucune facture n'est émise ; la facture en garde un instantané.
+    billingCompany: text("billing_company"),
+    billingAddress: text("billing_address"),
+    billingVatNumber: text("billing_vat_number"),
     // Marqueurs des emails automatiques : un email par Dossier, réservé par UPDATE … WHERE … IS NULL.
     reminderSentAt: timestamp("reminder_sent_at"),
     thankYouSentAt: timestamp("thank_you_sent_at"),
@@ -354,6 +377,8 @@ export const extras = pgTable(
     description: text("description"),
     price: decimal("price", { precision: 10, scale: 2 }).notNull(),
     unit: extraUnitEnum("unit").notNull(),
+    // Taux de TVA (%), recopié sur les lignes de réservation ; sans effet pour un vendeur en franchise.
+    vatRate: decimal("vat_rate", { precision: 5, scale: 2 }).notNull().default("10"),
     // « Par séjour » : nombre que le client peut choisir (2 paniers…) ; NULL ou 1 = pas de choix.
     // Les autres unités sont bornées par le séjour (nuits, voyageurs, lits).
     maxQuantity: integer("max_quantity"),
@@ -379,6 +404,8 @@ export const fees = pgTable(
     label: text("label").notNull(),
     price: decimal("price", { precision: 10, scale: 2 }).notNull(),
     unit: extraUnitEnum("unit").notNull(),
+    // Taux de TVA (%), recopié sur les lignes de réservation ; sans effet pour un vendeur en franchise.
+    vatRate: decimal("vat_rate", { precision: 5, scale: 2 }).notNull().default("10"),
     // Chambres concernées ; vide = toutes. Pas de FK : un id de chambre supprimée ne matche plus rien.
     roomIds: uuid("room_ids").array().notNull().default([]),
     active: boolean("active").notNull().default(true),
@@ -406,6 +433,8 @@ export const bookingLines = pgTable(
     label: text("label").notNull(),
     unit: extraUnitEnum("unit").notNull(),
     unitPrice: decimal("unit_price", { precision: 10, scale: 2 }).notNull(),
+    // Taux de TVA (%) copié de l'Extra / du Fee à l'admission (instantané, ADR-0010/0011) ; NULL pour la taxe de séjour (hors champ TVA).
+    vatRate: decimal("vat_rate", { precision: 5, scale: 2 }),
     // Nombre choisi : nuits, personnes ou lits du séjour, ou paniers (par séjour) ; NULL = tout
     // le séjour (suit une modification des dates ou des voyageurs). Voir lib/extras.ts.
     chosen: integer("chosen"),
@@ -511,6 +540,78 @@ export const disputes = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (table) => [index("disputes_dossier_idx").on(table.dossierId)],
+);
+
+// ─── INVOICES (Factures et avoirs, ADR-0014) ─────────────────────────────────
+// Émises au nom du tenant, une facture par Dossier ; l'instantané (`snapshot`) porte tout ce que
+// le PDF affiche et ne change plus jamais. Jamais supprimées (conservation 10 ans) : FK sans cascade.
+
+export const invoiceKindEnum = pgEnum("invoice_kind", ["invoice", "credit_note"]);
+
+export const invoices = pgTable(
+  "invoices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
+    dossierId: uuid("dossier_id")
+      .notNull()
+      .references(() => dossiers.id),
+    kind: invoiceKindEnum("kind").notNull(),
+    // « F-2026-0001 » / « A-2026-0001 » ; unique par tenant.
+    number: text("number").notNull(),
+    // Rang dans la séquence (tenant, kind, demo), sans trou.
+    seq: integer("seq").notNull(),
+    // Avoir : la facture qu'il annule (tout ou partie). NULL pour une facture.
+    creditsInvoiceId: uuid("credits_invoice_id").references((): AnyPgColumn => invoices.id),
+    // Avoir automatique : le remboursement (ou le litige perdu) qui l'a déclenché. Unique : un
+    // webhook rejoué ne crée jamais un second avoir pour le même mouvement (issue Facturation 05).
+    refundId: uuid("refund_id").references(() => refunds.id, { onDelete: "set null" }),
+    disputeId: uuid("dispute_id").references(() => disputes.id, { onDelete: "set null" }),
+    // Facture totalement créditée par ses avoirs (posé par l'avoir qui solde) : le Dossier peut
+    // recevoir une nouvelle facture. Seule colonne d'une facture qui change après émission ;
+    // l'instantané, lui, reste figé (ADR-0014).
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
+    // Instantané figé (lib/invoices.ts, `InvoiceSnapshot`) : vendeur, acheteur, lignes, totaux par taux.
+    snapshot: jsonb("snapshot").$type<InvoiceSnapshot>().notNull(),
+    // Hôtel démo : séquence à part, filigrane « SPÉCIMEN », jamais exportée.
+    demo: boolean("demo").notNull().default(false),
+  },
+  (table) => [
+    uniqueIndex("invoices_tenant_number_uniq").on(table.tenantId, table.number),
+    // Une seule facture en vigueur par Dossier (une facture annulée par avoir peut être remplacée) ;
+    // les avoirs, eux, peuvent être plusieurs.
+    uniqueIndex("invoices_dossier_active_invoice_uniq")
+      .on(table.dossierId)
+      .where(sql`${table.kind} = 'invoice' AND ${table.cancelledAt} IS NULL`),
+    uniqueIndex("invoices_refund_uniq").on(table.refundId).where(sql`${table.refundId} IS NOT NULL`),
+    uniqueIndex("invoices_dispute_uniq").on(table.disputeId).where(sql`${table.disputeId} IS NOT NULL`),
+    index("invoices_tenant_issued_idx").on(table.tenantId, table.issuedAt),
+    index("invoices_credits_idx").on(table.creditsInvoiceId),
+    // Facture : ni facture d'origine ni mouvement. Avoir : toujours rattaché à une facture, jamais « annulé ».
+    check(
+      "invoices_kind_credits_check",
+      sql`(${table.kind} = 'invoice' AND ${table.creditsInvoiceId} IS NULL AND ${table.refundId} IS NULL AND ${table.disputeId} IS NULL)
+        OR (${table.kind} = 'credit_note' AND ${table.creditsInvoiceId} IS NOT NULL AND ${table.cancelledAt} IS NULL)`,
+    ),
+  ],
+);
+
+// Compteur de numérotation : une ligne par (tenant, kind, demo), incrémentée par
+// INSERT … ON CONFLICT DO UPDATE … RETURNING dans la transaction d'émission (verrou de ligne).
+export const invoiceCounters = pgTable(
+  "invoice_counters",
+  {
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id),
+    kind: invoiceKindEnum("kind").notNull(),
+    demo: boolean("demo").notNull().default(false),
+    last: integer("last").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.kind, table.demo] })],
 );
 
 // ─── ICAL SOURCES ────────────────────────────────────────────────────────────

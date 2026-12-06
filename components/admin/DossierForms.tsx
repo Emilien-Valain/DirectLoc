@@ -9,7 +9,8 @@ import {
   updateDossierDates,
   type ManualBookingState,
 } from "@/lib/actions/bookings";
-import { AdminInput, AdminSelect, DateInput, Field, StatusBanner } from "@/components/admin/ui";
+import { AdminInput, AdminSelect, AdminTextarea, DateInput, Field, StatusBanner } from "@/components/admin/ui";
+import { saveDossierBilling, type DossierBillingState } from "@/lib/actions/invoicing";
 import { extraQuantitiesFrom, matchesRoom } from "@/lib/extras";
 import type { CatalogExtra } from "@/lib/queries/extras";
 import type { CatalogFee } from "@/lib/queries/fees";
@@ -328,6 +329,77 @@ export function DossierAddRoomForm({
         {state?.conflict && <ForcePanel state={state} calendarHref={calendarHrefFor(checkIn)} />}
         <div className="pt-2">
           <Submit pending={pending}>Ajouter au Dossier</Submit>
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+/**
+ * Destinataire de la facture : le voyageur (par défaut) ou une société. Modifiable tant qu'aucune
+ * facture n'est émise (la fiche n'affiche plus le formulaire ensuite : la facture a son instantané).
+ */
+export function DossierBillingForm({
+  dossierId,
+  company,
+  address,
+  vatNumber,
+  returnBookingId,
+}: {
+  dossierId: string;
+  returnBookingId?: string;
+  company: string | null;
+  address: string | null;
+  vatNumber: string | null;
+}) {
+  const [state, action, pending] = useActionState<DossierBillingState, FormData>(saveDossierBilling.bind(null, dossierId, returnBookingId), null);
+  const v = state?.values ?? {
+    invoiceAsCompany: company ? "on" : "",
+    billingCompany: company ?? "",
+    billingAddress: address ?? "",
+    billingVatNumber: vatNumber ?? "",
+  };
+  const fe = state?.fieldErrors ?? {};
+  const [asCompany, setAsCompany] = useState(v.invoiceAsCompany === "on");
+
+  return (
+    <Panel
+      testId="dossier-billing"
+      label="Modifier le destinataire de la facture"
+      hint="Facturer une société plutôt que le voyageur. Possible tant que la facture n'est pas émise."
+    >
+      <form key={JSON.stringify(v)} action={action}>
+        {state?.error && (
+          <div role="alert">
+            <StatusBanner variant="error">{state.error}</StatusBanner>
+          </div>
+        )}
+        <label className="flex items-start gap-2.5 pt-1 pb-3 cursor-pointer" style={{ color: "var(--admin-text)" }}>
+          <input
+            type="checkbox"
+            name="invoiceAsCompany"
+            className="mt-0.5"
+            style={{ accentColor: "var(--admin-primary)" }}
+            checked={asCompany}
+            onChange={(e) => setAsCompany(e.target.checked)}
+          />
+          <span className="text-[13px] leading-snug">Facture au nom d&apos;une société</span>
+        </label>
+        {asCompany && (
+          <div data-company-billing>
+            <Field label="Raison sociale *" error={fe.billingCompany}>
+              <AdminInput name="billingCompany" required maxLength={200} defaultValue={v.billingCompany} />
+            </Field>
+            <Field label="Adresse de la société *" error={fe.billingAddress}>
+              <AdminTextarea name="billingAddress" required rows={3} maxLength={500} defaultValue={v.billingAddress} />
+            </Field>
+            <Field label="N° de TVA intracommunautaire" hint="Facultatif, ex : FR12345678901." error={fe.billingVatNumber}>
+              <AdminInput name="billingVatNumber" maxLength={40} defaultValue={v.billingVatNumber} />
+            </Field>
+          </div>
+        )}
+        <div className="pt-1">
+          <Submit pending={pending}>Enregistrer</Submit>
         </div>
       </form>
     </Panel>

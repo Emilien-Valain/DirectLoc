@@ -122,9 +122,10 @@ type SendOptions = {
   /** Tenant concerné : rien ne part pour l'hôtel de démo public (admin ouvert à tous). */
   // Obligatoire : un envoi qui oublie le tenant partirait aussi depuis la démo. null = email plateforme.
   tenantId: string | null;
+  attachments?: { filename: string; content: Buffer; contentType: string }[];
 };
 
-async function sendEmail({ to, subject, html, hotelName, replyTo, tenantId }: SendOptions) {
+async function sendEmail({ to, subject, html, hotelName, replyTo, tenantId, attachments }: SendOptions) {
   if (tenantId && (await isDemoTenant(tenantId))) return;
   await transporter.sendMail({
     from: `${hotelName} <${fromAddress}>`,
@@ -132,6 +133,7 @@ async function sendEmail({ to, subject, html, hotelName, replyTo, tenantId }: Se
     subject,
     html,
     ...(replyTo ? { replyTo } : {}),
+    ...(attachments?.length ? { attachments } : {}),
   });
 }
 
@@ -971,7 +973,16 @@ ${addressBlock}
 
 // ─── 5. Remerciement post-séjour ────────────────────────────────────────────
 
-export async function sendPostStayThankYou(data: DossierEmailData) {
+/** Facture à joindre à un email : numéro (cité dans le corps) et PDF rendu depuis l'instantané. */
+export type InvoiceAttachment = { number: string; filename: string; bytes: Uint8Array };
+
+const invoiceAttachment = (inv: InvoiceAttachment) => ({
+  filename: inv.filename,
+  content: Buffer.from(inv.bytes),
+  contentType: "application/pdf",
+});
+
+export async function sendPostStayThankYou(data: DossierEmailData, invoice?: InvoiceAttachment) {
   const { guestName, guestEmail, hotelName, config } = data;
 
   const customMessage = renderCustomMessage(config?.postStayMessage, generalContext(data));
@@ -989,6 +1000,7 @@ export async function sendPostStayThankYou(data: DossierEmailData) {
 <p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
 <p style="font-size: 15px; color: #333; line-height: 1.6;">Nous esp&eacute;rons que votre s&eacute;jour &agrave; <strong>${escapeHtml(hotelName)}</strong> a &eacute;t&eacute; agr&eacute;able.</p>
 ${data.rooms.length > 1 ? `<p style="font-size: 15px; color: #333; line-height: 1.6;">Chambres : ${data.rooms.map((r) => escapeHtml(r.roomName)).join(", ")}.</p>` : ""}
+${invoice ? `<p style="font-size: 15px; color: #333; line-height: 1.6;">Vous trouverez votre facture n&deg;&nbsp;${escapeHtml(invoice.number)} en pi&egrave;ce jointe.</p>` : ""}
 ${customMessage}
 ${reviewBlock}
 <p style="font-size: 15px; color: #333; line-height: 1.6;">Nous esp&eacute;rons avoir le plaisir de vous revoir bient&ocirc;t.</p>`;
@@ -1002,6 +1014,49 @@ ${reviewBlock}
     html,
     hotelName,
     replyTo: config?.email,
+    ...(invoice ? { attachments: [invoiceAttachment(invoice)] } : {}),
+  });
+}
+
+/** « Renvoyer par email » depuis la fiche Dossier : la facture seule, en pièce jointe. */
+export async function sendInvoiceEmail(
+  data: { guestName: string; guestEmail: string; hotelName: string; config?: TenantConfig; tenantId: string },
+  invoice: InvoiceAttachment,
+) {
+  const { guestName, guestEmail, hotelName, config } = data;
+  const body = `
+<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">Votre facture</h2>
+<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
+<p style="font-size: 15px; color: #333; line-height: 1.6;">Vous trouverez en pi&egrave;ce jointe la facture n&deg;&nbsp;${escapeHtml(invoice.number)} de votre s&eacute;jour &agrave; <strong>${escapeHtml(hotelName)}</strong>.</p>`;
+  await sendEmail({
+    tenantId: data.tenantId,
+    to: guestEmail,
+    subject: `Votre facture ${invoice.number} — ${hotelName}`,
+    html: renderEmailLayout({ hotelName, config }, body),
+    hotelName,
+    replyTo: config?.email,
+    attachments: [invoiceAttachment(invoice)],
+  });
+}
+
+/** Avoir émis (remboursement, litige perdu, correction de l'hôte) : le PDF de l'avoir en pièce jointe. */
+export async function sendCreditNoteEmail(
+  data: { guestName: string; guestEmail: string; hotelName: string; config?: TenantConfig; tenantId: string; invoiceNumber: string },
+  creditNote: InvoiceAttachment,
+) {
+  const { guestName, guestEmail, hotelName, config } = data;
+  const body = `
+<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">Votre avoir</h2>
+<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
+<p style="font-size: 15px; color: #333; line-height: 1.6;">Vous trouverez en pi&egrave;ce jointe l'avoir n&deg;&nbsp;${escapeHtml(creditNote.number)}, qui corrige la facture n&deg;&nbsp;${escapeHtml(data.invoiceNumber)} de votre s&eacute;jour &agrave; <strong>${escapeHtml(hotelName)}</strong>. Conservez-le avec votre facture.</p>`;
+  await sendEmail({
+    tenantId: data.tenantId,
+    to: guestEmail,
+    subject: `Votre avoir ${creditNote.number} — ${hotelName}`,
+    html: renderEmailLayout({ hotelName, config }, body),
+    hotelName,
+    replyTo: config?.email,
+    attachments: [invoiceAttachment(creditNote)],
   });
 }
 

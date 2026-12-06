@@ -22,12 +22,15 @@ function values(roomIds: string[], data: {
   price: string;
   unit: (typeof extras.$inferInsert)["unit"];
   maxQuantity: number | null;
+  vatRate?: string;
 }) {
   return {
     label: data.label,
     description: data.description || null,
     price: parseFloat(data.price.replace(",", ".")).toFixed(2),
     unit: data.unit,
+    // Absent (vendeur en franchise : champ non montré) = inchangé, 10 % à la création.
+    ...(data.vatRate !== undefined ? { vatRate: data.vatRate } : {}),
     // Seul « par séjour » a un maximum ; les autres unités sont bornées par le séjour.
     maxQuantity: data.unit === "per_stay" ? data.maxQuantity : null,
     roomIds,

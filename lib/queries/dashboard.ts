@@ -1,3 +1,4 @@
+import { missingInvoicingFields } from "@/lib/invoicing";
 import { isDemoSlug } from "@/lib/demo";
 import type { TenantConfig } from "@/lib/tenant-context";
 import { and, eq, gt, gte, lt, lte, or, inArray, count, sum, asc, like, sql } from "drizzle-orm";
@@ -193,7 +194,7 @@ export async function getSetupProgress(tenantId: string) {
     db.select({ n: count() }).from(rooms).where(and(eq(rooms.tenantId, tenantId), eq(rooms.active, true))),
     db.select({ n: count() }).from(icalSources).where(and(eq(icalSources.tenantId, tenantId), eq(icalSources.active, true))),
     db.select({ n: count() }).from(bookings).where(eq(bookings.tenantId, tenantId)),
-    db.select({ legalPublishedAt: tenants.legalPublishedAt, slug: tenants.slug, account: tenants.stripeAccountId, config: tenants.config }).from(tenants).where(eq(tenants.id, tenantId)),
+    db.select({ legalPublishedAt: tenants.legalPublishedAt, legalName: tenants.legalName, siret: tenants.siret, legalAddress: tenants.legalAddress, vatRegime: tenants.vatRegime, vatNumber: tenants.vatNumber, invoicingEnabled: tenants.invoicingEnabled, slug: tenants.slug, account: tenants.stripeAccountId, config: tenants.config }).from(tenants).where(eq(tenants.id, tenantId)),
     db.select({
       any: count(),
       thisMonth: sql<number>`count(*) filter (where ${payments.createdAt} >= ${startOfMonth().toISOString()})::int`,
@@ -204,8 +205,11 @@ export async function getSetupProgress(tenantId: string) {
   // Documents légaux publiés (conditions d'annulation, CGV, mentions légales) : sans eux, litiges perdus.
   const progress = { rooms: r.n > 0, ical: i.n > 0, bookings: b.n > 0, legal: !!t?.legalPublishedAt };
   // Le site tourne dès qu'il y a une chambre et des dates réelles (import iCal ou réservation).
+  // Infos de facturation à compléter (vide ou null = rien à réclamer : complètes, facturation coupée ou démo).
+  const invoicingMissing = t && t.invoicingEnabled && !isDemoSlug(t.slug) ? missingInvoicingFields(t) : [];
   return {
     ...progress,
+    invoicingMissing,
     hasPlanning: progress.rooms && (progress.ical || progress.bookings),
     demo: !!t && isDemoSlug(t.slug),
     hasAccount: !!t?.account,

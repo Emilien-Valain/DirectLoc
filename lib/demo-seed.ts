@@ -19,6 +19,8 @@ import {
   manualBlocks,
   bookingRules,
   pricingRules,
+  invoiceCounters,
+  invoices,
 } from "@/db/schema";
 import { DEMO_TENANT_SLUG, demoUserEmail } from "@/lib/demo";
 import { createCredentialUser } from "@/lib/credential-user";
@@ -185,6 +187,9 @@ export async function resetDemoTenant() {
     await tx.delete(userTenants).where(and(eq(userTenants.tenantId, t), ne(userTenants.userId, userId)));
 
     // ── Effacement (ordre imposé par les FK ; booking_lines part en cascade) ──
+    // Factures démo (SPÉCIMEN, sans valeur légale) : effacées avec leur séquence à part.
+    await tx.delete(invoices).where(eq(invoices.tenantId, t));
+    await tx.delete(invoiceCounters).where(eq(invoiceCounters.tenantId, t));
     await tx.delete(payments).where(eq(payments.tenantId, t));
     await tx.delete(icalBlocks).where(eq(icalBlocks.tenantId, t));
     await tx.delete(icalSources).where(eq(icalSources.tenantId, t));

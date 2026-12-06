@@ -18,6 +18,7 @@ type AccessibleTenant = {
 const NAV: { href: string; label: string; icon: IconName }[] = [
   { href: "/admin", label: "Tableau de bord", icon: "Dashboard" },
   { href: "/admin/reservations", label: "Réservations", icon: "Reservations" },
+  { href: "/admin/factures", label: "Factures", icon: "Invoices" },
   { href: "/admin/calendrier", label: "Calendrier", icon: "Calendar" },
   { href: "/admin/chambres", label: "Chambres", icon: "Rooms" },
   { href: "/admin/regles", label: "Règles", icon: "Rules" },

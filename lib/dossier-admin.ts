@@ -1,4 +1,5 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { creditRefundSafe } from "@/lib/credit-notes";
 import { db } from "@/lib/db";
 import { bookingLines, bookings, disputes, dossiers, payments, refunds, tenants } from "@/db/schema";
 import { admitInTx, priceStay, saveLines, type AdmitInput, type Tx } from "@/lib/booking-intake";
@@ -386,7 +387,7 @@ export async function refundDossierPayment(
   const reason = input.reason?.trim().slice(0, REFUND_REASON_MAX) || null;
   const idempotencyKey = `refund_${dossierId}_${input.requestId}`;
 
-  return db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
     const [dossier] = await tx
       .select({ id: dossiers.id })
       .from(dossiers)
@@ -458,4 +459,8 @@ export async function refundDossierPayment(
       .returning({ id: refunds.id });
     return { id: row.id, amount: input.amountCents / 100, status, created: true };
   });
+  // Dossier déjà facturé : un remboursement effectué donne un avoir (issue Facturation 05). En cours :
+  // le webhook `refund.updated` le fera ; en erreur ici : idem, l'avoir est idempotent.
+  if (result.status === "succeeded") await creditRefundSafe(tenantId, result.id);
+  return result;
 }

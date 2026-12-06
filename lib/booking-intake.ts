@@ -126,6 +126,9 @@ export class FeeUnavailableError extends Error {
 
 const MAX_EXTRAS = 50;
 
+/** Taux de TVA stocké (decimal → texte) → nombre ; NULL = pas de taux. */
+const vatOf = (v: string | null) => (v === null ? null : parseFloat(v));
+
 /**
  * Lignes d'Extras d'un séjour. Une ligne déjà sur la réservation (`bookingId`)
  * garde libellé et prix figés, quantité recalculée — même si l'Extra a été
@@ -201,13 +204,17 @@ export async function resolveExtraLines(
   return [
     ...kept.map((l) =>
       priceExtraLine(
-        { sourceId: l.sourceId, label: l.label, unit: l.unit, unitPrice: parseFloat(l.unitPrice) },
+        { sourceId: l.sourceId, label: l.label, unit: l.unit, unitPrice: parseFloat(l.unitPrice), vatRate: vatOf(l.vatRate) },
         stay,
         keptChosen(l),
       ),
     ),
     ...catalog.map((x) =>
-      priceExtraLine({ sourceId: x.id, label: x.label, unit: x.unit, unitPrice: parseFloat(x.price) }, stay, newChosen(x)),
+      priceExtraLine(
+        { sourceId: x.id, label: x.label, unit: x.unit, unitPrice: parseFloat(x.price), vatRate: vatOf(x.vatRate) },
+        stay,
+        newChosen(x),
+      ),
     ),
   ];
 }
@@ -236,7 +243,10 @@ async function resolveFeeLines(
     )
     .orderBy(asc(fees.createdAt));
   const fromCatalog = (f: (typeof catalog)[number]) =>
-    priceExtraLine({ sourceId: f.id, label: f.label, unit: f.unit, unitPrice: parseFloat(f.price) }, { nights, guests, beds: 1 });
+    priceExtraLine(
+      { sourceId: f.id, label: f.label, unit: f.unit, unitPrice: parseFloat(f.price), vatRate: vatOf(f.vatRate) },
+      { nights, guests, beds: 1 },
+    );
   if (feeIds === undefined) return catalog.map(fromCatalog);
 
   const ids = [...new Set(feeIds)];
@@ -253,7 +263,10 @@ async function resolveFeeLines(
   if (kept.length + picked.length !== ids.length) throw new FeeUnavailableError();
   return [
     ...kept.map((l) =>
-      priceExtraLine({ sourceId: l.sourceId, label: l.label, unit: l.unit, unitPrice: parseFloat(l.unitPrice) }, { nights, guests, beds: 1 }),
+      priceExtraLine(
+        { sourceId: l.sourceId, label: l.label, unit: l.unit, unitPrice: parseFloat(l.unitPrice), vatRate: vatOf(l.vatRate) },
+        { nights, guests, beds: 1 },
+      ),
     ),
     ...picked.map(fromCatalog),
   ];
@@ -319,6 +332,8 @@ export async function saveLines(tx: Tx, bookingId: string, lines: StayLine[]) {
       label: l.label,
       unit: l.unit,
       unitPrice: l.unitPrice.toFixed(2),
+      // Taux copié à l'admission (instantané) ; la taxe de séjour n'en a pas.
+      vatRate: l.kind === "tax" || l.vatRate == null ? null : l.vatRate.toFixed(2),
       chosen: l.chosen ?? null,
       quantity: l.quantity,
       total: l.total.toFixed(2),

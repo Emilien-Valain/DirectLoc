@@ -26,6 +26,7 @@ import FeesSection from "@/components/admin/FeesSection";
 import TouristTaxSection from "@/components/admin/TouristTaxSection";
 import type { CatalogFee } from "@/lib/queries/fees";
 import type { TenantConfig, TemplateName } from "@/lib/tenant-context";
+import InvoicingSettingsSection, { type InvoicingSettingsProps } from "@/components/admin/InvoicingSettingsSection";
 import LegalDocumentsSection, { type LegalDocumentsProps } from "@/components/admin/LegalDocumentsSection";
 
 type TabId = "etablissement" | "site" | "calendriers" | "emails" | "documents";
@@ -88,6 +89,7 @@ export default function SettingsPageClient({
   fees,
   demo,
   legal,
+  invoicing,
 }: {
   tenant: { id: string; name: string; slug: string; domain: string | null };
   config: TenantConfig;
@@ -99,7 +101,9 @@ export default function SettingsPageClient({
   fees: CatalogFee[];
   demo: boolean;
   legal: LegalDocumentsProps;
+  invoicing: InvoicingSettingsProps;
 }) {
+  const [legalNameFill, setLegalNameFill] = useState<{ value: string; n: number } | null>(null);
   const router = useRouter();
   const searchParams = useSearchParams();
   const [tab, setTabState] = useState<TabId>(() =>
@@ -147,8 +151,8 @@ export default function SettingsPageClient({
               latitude={config.latitude}
               longitude={config.longitude}
             />
-            <ExtrasSection extras={extras} rooms={rooms} />
-            <FeesSection fees={fees} rooms={rooms} />
+            <ExtrasSection extras={extras} rooms={rooms} showVat={invoicing.vatRegime === "assujetti"} />
+            <FeesSection fees={fees} rooms={rooms} showVat={invoicing.vatRegime === "assujetti"} />
             <TouristTaxSection tax={config.touristTax} />
           </>
         )}
@@ -186,7 +190,12 @@ export default function SettingsPageClient({
           />
         )}
         {tab === "emails" && <RoomEmailsSection rooms={rooms} />}
-        {tab === "documents" && <LegalDocumentsSection {...legal} />}
+        {tab === "documents" && (
+          <>
+            <InvoicingSettingsSection {...invoicing} onFillLegalName={(value) => setLegalNameFill((f) => ({ value, n: (f?.n ?? 0) + 1 }))} />
+            <LegalDocumentsSection {...legal} legalNameFill={legalNameFill} />
+          </>
+        )}
         {tab === "calendriers" && (
           <>
             <IcalSourcesSection

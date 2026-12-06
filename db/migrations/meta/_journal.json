@@ -246,6 +246,34 @@
       "when": 1796137070621,
       "tag": "0034_ical_health_conflicts",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796565454317,
+      "tag": "0035_invoicing_seller_vat",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796566118425,
+      "tag": "0036_dossier_billing_company",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1796566992235,
+      "tag": "0037_invoices",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796568552458,
+      "tag": "0038_credit_notes",
+      "breakpoints": true
     }
   ]
 }

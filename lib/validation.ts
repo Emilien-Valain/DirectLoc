@@ -2,6 +2,7 @@ import { z } from "zod";
 import { parisToday } from "@/lib/date-windows";
 import { EXTRA_UNITS, FEE_UNITS, MAX_CHOSEN } from "@/lib/extras";
 import { isCountryCode } from "@/lib/countries";
+import { isVatNumber, normalizeVatNumber, parseVatRate } from "@/lib/invoicing";
 
 // ── Primitives réutilisables ──────────────────────────────────────────────────
 
@@ -118,6 +119,45 @@ const requiredPhone = z
 const personName = (label: string) =>
   z.string().trim().min(1, `${label} obligatoire`).max(100, `${label} : 100 caractères max`);
 
+/**
+ * « Facture au nom d'une société » (facultatif) : la case `invoiceAsCompany` déplie raison sociale,
+ * adresse et n° de TVA. Les champs ne sont lus que si la case est cochée (`companyBillingIssues`).
+ */
+export const companyBillingFields = {
+  invoiceAsCompany: z.string().optional(),
+  billingCompany: z.string().trim().max(200, "Raison sociale trop longue (200 caractères max)").optional(),
+  billingAddress: z
+    .string()
+    .trim()
+    .max(500, "Adresse de facturation trop longue (500 caractères max)")
+    .transform((v) => v.replace(/\r\n?/g, "\n"))
+    .optional(),
+  billingVatNumber: z.string().max(40, "N° de TVA trop long").optional(),
+};
+
+export type CompanyBillingInput = {
+  invoiceAsCompany?: string;
+  billingCompany?: string;
+  billingAddress?: string;
+  billingVatNumber?: string;
+};
+
+/** Erreurs de la facturation société, par champ ; vide si la case est décochée ou la saisie complète. */
+export function companyBillingIssues(d: CompanyBillingInput): { path: string; message: string }[] {
+  if (d.invoiceAsCompany !== "on") return [];
+  const issues: { path: string; message: string }[] = [];
+  if (!d.billingCompany) issues.push({ path: "billingCompany", message: "Raison sociale obligatoire" });
+  if (!d.billingAddress) issues.push({ path: "billingAddress", message: "Adresse de facturation obligatoire" });
+  const vat = normalizeVatNumber(d.billingVatNumber ?? "");
+  if (vat && !isVatNumber(vat)) issues.push({ path: "billingVatNumber", message: "N° de TVA invalide (ex : FR12345678901)" });
+  return issues;
+}
+
+/** À passer à `.superRefine` d'un schéma qui contient `companyBillingFields`. */
+export function companyBillingRefine(d: CompanyBillingInput, ctx: z.RefinementCtx) {
+  for (const i of companyBillingIssues(d)) ctx.addIssue({ code: "custom", message: i.message, path: [i.path] });
+}
+
 /** Voyageur du site public : saisi une fois, pour une chambre comme pour plusieurs. */
 const publicGuestFields = {
   guestFirstName: personName("Prénom"),
@@ -130,6 +170,7 @@ const publicGuestFields = {
     .min(5, "Adresse obligatoire (rue, code postal, ville)")
     .max(300, "Adresse trop longue (300 caractères max)"),
   guestCountry: z.string().trim().toUpperCase().refine(isCountryCode, "Choisissez un pays dans la liste"),
+  ...companyBillingFields,
 };
 
 export const bookingPublicSchema = z
@@ -142,6 +183,7 @@ export const bookingPublicSchema = z
     childCount,
   })
   .refine(...childrenWithinGuests)
+  .superRefine(companyBillingRefine)
   .refine(
     (d) => new Date(d.checkOut + "T00:00:00Z") > new Date(d.checkIn + "T00:00:00Z"),
     { message: "La date de départ doit être après la date d'arrivée", path: ["checkOut"] },
@@ -190,6 +232,7 @@ export const dossierPublicSchema = z
     message: `${MAX_PARTY} personnes maximum par réservation en ligne`,
     path: ["adults"],
   })
+  .superRefine(companyBillingRefine)
   .refine(
     (d) => new Date(d.checkOut + "T00:00:00Z") > new Date(d.checkIn + "T00:00:00Z"),
     { message: "La date de départ doit être après la date d'arrivée", path: ["checkOut"] },
@@ -314,7 +357,22 @@ export const roomUpdateSchema = roomSchema.extend({
 });
 
 // Extra du catalogue (ADR-0010) : gratuit permis (lit bébé sur demande), jamais négatif.
+/**
+ * Taux de TVA (%) d'un Extra ou d'un Fee : 0 à 100, 2 décimales. Absent ou vide = inchangé
+ * (le champ n'est montré qu'à un vendeur assujetti) → undefined.
+ */
+const vatRateField = z.preprocess(
+  (v) => (v === "" || v === null ? undefined : v),
+  z
+    .string()
+    .trim()
+    .refine((s) => parseVatRate(s) !== null, "Taux de TVA : un pourcentage de 0 à 100 (ex : 5,5)")
+    .transform((s) => (parseVatRate(s) as number).toFixed(2))
+    .optional(),
+);
+
 export const extraSchema = z.object({
+  vatRate: vatRateField,
   label: z.string().trim().min(1, "Libellé obligatoire").max(500, "Libellé trop long (500 caractères max)"),
   description: z.string().trim().max(500, "Description trop longue (500 caractères max)").optional().or(z.literal("")),
   price: z

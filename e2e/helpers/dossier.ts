@@ -25,11 +25,15 @@ export async function insertDossier(
   return rows[0].id as string;
 }
 
-/** Retire les Dossiers dont les réservations et paiements ont été supprimés par un test. */
+/**
+ * Retire les Dossiers dont les réservations et paiements ont été supprimés par un test. Un Dossier
+ * facturé est gardé (FK `invoices`, jamais en cascade) : le test qui émet supprime ses factures.
+ */
 export async function deleteOrphanDossiers(q: Queryable): Promise<void> {
   await q.query(
     `DELETE FROM dossiers d
      WHERE NOT EXISTS (SELECT 1 FROM bookings b WHERE b.dossier_id = d.id)
-       AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.dossier_id = d.id)`,
+       AND NOT EXISTS (SELECT 1 FROM payments p WHERE p.dossier_id = d.id)
+       AND NOT EXISTS (SELECT 1 FROM invoices i WHERE i.dossier_id = d.id)`,
   );
 }

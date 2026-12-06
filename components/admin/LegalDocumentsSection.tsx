@@ -64,7 +64,9 @@ const dateFr = (iso: string) =>
   new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Paris" });
 
 /** Paramètres → Documents légaux (PRD remboursements-litiges § Documents légaux). */
-export default function LegalDocumentsSection(props: LegalDocumentsProps) {
+export default function LegalDocumentsSection(props: LegalDocumentsProps & { legalNameFill?: { value: string; n: number } | null }) {
+  // « Reprendre depuis Stripe » (section Facturation) : remplace la raison sociale saisie, sans enregistrer.
+  const [appliedFill, setAppliedFill] = useState(props.legalNameFill?.n ?? 0);
   const [identity, setIdentity] = useState({
     legalName: props.legalName ?? "",
     legalForm: props.legalForm ?? "",
@@ -72,6 +74,10 @@ export default function LegalDocumentsSection(props: LegalDocumentsProps) {
     publicationDirector: props.publicationDirector ?? "",
     mediator: props.mediator ?? "",
   });
+  if (props.legalNameFill && props.legalNameFill.n !== appliedFill) {
+    setAppliedFill(props.legalNameFill.n);
+    setIdentity({ ...identity, legalName: props.legalNameFill.value });
+  }
   const [level, setLevel] = useState<CancellationLevel>(props.cancellationLevel);
   const [customCancellation, setCustomCancellation] = useState(props.cancellationText ?? "");
   // Un texte non modifié suit le modèle (et donc la saisie ci-dessus) ; modifié, il est à l'hôte.

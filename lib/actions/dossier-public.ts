@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { bookings } from "@/db/schema";
+import { companyBillingColumns } from "@/lib/invoicing";
 import { fullName } from "@/lib/guest-name";
 import {
   BookingRulesError,
@@ -83,6 +84,8 @@ export async function createDossierPublic(
     guestCountry: data.guestCountry,
   };
 
+  const billing = companyBillingColumns(data);
+
   // Renvoi d'un Voisin : `via` falsifié, inconnu ou hors réseau est ignoré (réservation normale).
   const referredByTenantId = await resolveVia(formData.get("via"), tenantId);
   // Partage de groupe : revalidé ici, la page de confirmation le revérifie encore.
@@ -134,7 +137,7 @@ export async function createDossierPublic(
 
       // En payant, le voyageur accepte les conditions publiées : leur texte exact est gardé sur le Dossier.
       const terms = await acceptedTermsFor(tx, tenantId);
-      const dossierId = await createDossier(tx, { tenantId, checkIn, checkOut, ...guest, ...terms, referredByTenantId });
+      const dossierId = await createDossier(tx, { tenantId, checkIn, checkOut, ...guest, ...billing, ...terms, referredByTenantId });
       for (const { plan: p, admission } of admitted) {
         const [row] = await tx
           .insert(bookings)

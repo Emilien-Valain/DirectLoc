@@ -8,6 +8,7 @@ import { createFee, deleteFee, setFeeActive, updateFee } from "@/lib/actions/fee
 import { AdminInput, AdminSelect, EmptyState, Field, SettingsSection, StatusBanner } from "@/components/admin/ui";
 import { FEE_UNITS, EXTRA_UNIT_LABELS } from "@/lib/extras";
 import type { CatalogFee } from "@/lib/queries/fees";
+import { DEFAULT_VAT_RATE, formatVatRate } from "@/lib/invoicing";
 import { formatEuros } from "@/lib/utils";
 
 const smallBtn = {
@@ -20,7 +21,7 @@ const smallBtn = {
 
 type Room = { id: string; name: string };
 
-export default function FeesSection({ fees, rooms }: { fees: CatalogFee[]; rooms: Room[] }) {
+export default function FeesSection({ fees, rooms, showVat }: { fees: CatalogFee[]; rooms: Room[]; showVat: boolean }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -43,7 +44,7 @@ export default function FeesSection({ fees, rooms }: { fees: CatalogFee[]; rooms
         </button>
       }
     >
-      {adding && <FeeForm rooms={rooms} onDone={() => setAdding(false)} />}
+      {adding && <FeeForm rooms={rooms} showVat={showVat} onDone={() => setAdding(false)} />}
 
       {fees.length === 0 && !adding ? (
         <EmptyState compact title="Aucun frais" example="Ménage, 40 € par séjour.">
@@ -54,7 +55,7 @@ export default function FeesSection({ fees, rooms }: { fees: CatalogFee[]; rooms
           {fees.map((f) =>
             editing === f.id ? (
               <li key={f.id}>
-                <FeeForm fee={f} rooms={rooms} onDone={() => setEditing(null)} />
+                <FeeForm fee={f} rooms={rooms} showVat={showVat} onDone={() => setEditing(null)} />
               </li>
             ) : (
               <li
@@ -80,7 +81,7 @@ export default function FeesSection({ fees, rooms }: { fees: CatalogFee[]; rooms
                     )}
                   </p>
                   <p className="text-[12.5px]" style={{ color: "var(--admin-text-muted)" }}>
-                    {f.price === 0 ? "Gratuit" : `${formatEuros(f.price)} ${EXTRA_UNIT_LABELS[f.unit]}`} · {roomsLabel(f.roomIds, rooms)}
+                    {f.price === 0 ? "Gratuit" : `${formatEuros(f.price)} ${EXTRA_UNIT_LABELS[f.unit]}`} · {showVat && ` TVA ${formatVatRate(f.vatRate)} % ·`} {roomsLabel(f.roomIds, rooms)}
                   </p>
                 </div>
                 <div className="flex items-center gap-3 flex-shrink-0 text-[12px] font-semibold">
@@ -109,7 +110,7 @@ export default function FeesSection({ fees, rooms }: { fees: CatalogFee[]; rooms
   );
 }
 
-function FeeForm({ fee, rooms, onDone }: { fee?: CatalogFee; rooms: Room[]; onDone: () => void }) {
+function FeeForm({ fee, rooms, showVat, onDone }: { fee?: CatalogFee; rooms: Room[]; showVat: boolean; onDone: () => void }) {
   const form = useFormAction(fee ? updateFee.bind(null, fee.id) : createFee, { onSuccess: onDone });
   const [roomIds, setRoomIds] = useState<string[]>(fee?.roomIds ?? []);
   return (
@@ -148,6 +149,20 @@ function FeeForm({ fee, rooms, onDone }: { fee?: CatalogFee; rooms: Room[]; onDo
           </AdminSelect>
         </Field>
       </div>
+      {showVat && (
+        <Field
+          label="TVA (%)"
+          error={form.fieldError("vatRate")}
+          hint="Taux appliqué sur vos factures : 10 % hébergement, 20 % parking ou services, 5,5 % repas à emporter."
+        >
+          <AdminInput
+            name="vatRate"
+            inputMode="decimal"
+            defaultValue={formatVatRate(fee?.vatRate ?? DEFAULT_VAT_RATE)}
+            placeholder="ex : 10"
+          />
+        </Field>
+      )}
       {rooms.length > 1 && (
         <Field label="Chambres concernées" error={form.fieldError("roomIds")}>
           <RoomPicker rooms={rooms} value={roomIds} onChange={setRoomIds} />

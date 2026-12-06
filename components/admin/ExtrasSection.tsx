@@ -8,6 +8,7 @@ import { createExtra, deleteExtra, setExtraActive, updateExtra } from "@/lib/act
 import { AdminInput, AdminSelect, EmptyState, Field, SettingsSection, StatusBanner } from "@/components/admin/ui";
 import { CHOSEN_WORDS, EXTRA_UNITS, EXTRA_UNIT_LABELS, MAX_CHOSEN, type ExtraUnit } from "@/lib/extras";
 import type { CatalogExtra } from "@/lib/queries/extras";
+import { DEFAULT_VAT_RATE, formatVatRate } from "@/lib/invoicing";
 import { formatEuros } from "@/lib/utils";
 
 /** Ce que le client choisit selon l'unité ; le maximum suit le séjour. */
@@ -28,7 +29,7 @@ const smallBtn = {
 
 type Room = { id: string; name: string };
 
-export default function ExtrasSection({ extras, rooms }: { extras: CatalogExtra[]; rooms: Room[] }) {
+export default function ExtrasSection({ extras, rooms, showVat }: { extras: CatalogExtra[]; rooms: Room[]; showVat: boolean }) {
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -51,7 +52,7 @@ export default function ExtrasSection({ extras, rooms }: { extras: CatalogExtra[
         </button>
       }
     >
-      {adding && <ExtraForm rooms={rooms} onDone={() => setAdding(false)} />}
+      {adding && <ExtraForm rooms={rooms} showVat={showVat} onDone={() => setAdding(false)} />}
 
       {extras.length === 0 && !adding ? (
         <EmptyState compact title="Aucune option proposée" example="Petit-déjeuner, 12 € par personne et par nuit.">
@@ -62,7 +63,7 @@ export default function ExtrasSection({ extras, rooms }: { extras: CatalogExtra[
           {extras.map((x) =>
             editing === x.id ? (
               <li key={x.id}>
-                <ExtraForm extra={x} rooms={rooms} onDone={() => setEditing(null)} />
+                <ExtraForm extra={x} rooms={rooms} showVat={showVat} onDone={() => setEditing(null)} />
               </li>
             ) : (
               <li
@@ -89,6 +90,7 @@ export default function ExtrasSection({ extras, rooms }: { extras: CatalogExtra[
                   </p>
                   <p className="text-[12.5px]" style={{ color: "var(--admin-text-muted)" }}>
                     {x.price === 0 ? "Gratuit" : `${formatEuros(x.price)} ${EXTRA_UNIT_LABELS[x.unit]}`}
+                    {showVat && ` · TVA ${formatVatRate(x.vatRate)} %`}
                     {x.unit === "per_stay"
                       ? x.maxQuantity && x.maxQuantity > 1 && ` · jusqu'à ${x.maxQuantity} au choix`
                       : ` · ${CHOSEN_WORDS[x.unit].many} au choix du client`}
@@ -130,7 +132,7 @@ export default function ExtrasSection({ extras, rooms }: { extras: CatalogExtra[
   );
 }
 
-function ExtraForm({ extra, rooms, onDone }: { extra?: CatalogExtra; rooms: Room[]; onDone: () => void }) {
+function ExtraForm({ extra, rooms, showVat, onDone }: { extra?: CatalogExtra; rooms: Room[]; showVat: boolean; onDone: () => void }) {
   const form = useFormAction(extra ? updateExtra.bind(null, extra.id) : createExtra, { onSuccess: onDone });
   const [unit, setUnit] = useState<ExtraUnit>(extra?.unit ?? "per_stay");
   const [roomIds, setRoomIds] = useState<string[]>(extra?.roomIds ?? []);
@@ -170,6 +172,20 @@ function ExtraForm({ extra, rooms, onDone }: { extra?: CatalogExtra; rooms: Room
           </AdminSelect>
         </Field>
       </div>
+      {showVat && (
+        <Field
+          label="TVA (%)"
+          error={form.fieldError("vatRate")}
+          hint="Taux appliqué sur vos factures : 10 % hébergement, 20 % parking ou services, 5,5 % repas à emporter."
+        >
+          <AdminInput
+            name="vatRate"
+            inputMode="decimal"
+            defaultValue={formatVatRate(extra?.vatRate ?? DEFAULT_VAT_RATE)}
+            placeholder="ex : 10"
+          />
+        </Field>
+      )}
       {unit !== "per_stay" ? (
         <p className="text-[12.5px] mb-3.5" style={{ color: "var(--admin-text-muted)" }} data-testid="extra-choice-hint">
           Le client {CHOICE_HINT[unit]}, tout le séjour par défaut.

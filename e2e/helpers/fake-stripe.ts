@@ -70,6 +70,10 @@ export type FakeStripe = {
   accountRetrieves: string[];
   /** Statut renvoyé pour `configuration.merchant.capabilities.card_payments` (défaut : pending). */
   capabilityStatus: Record<string, "active" | "pending" | "restricted">;
+  /** `identity.business_details` renvoyé par `GET /v2/core/accounts/:id?include[]=identity`, par compte (défaut : absent). */
+  accountIdentity: Record<string, Record<string, unknown>>;
+  /** Non null : `GET /v2/core/accounts/:id` répond avec ce code HTTP (ex. 500). */
+  retrieveError: number | null;
   /** true : `POST /v2/core/accounts` refusé (400), comme un rejet Stripe. */
   rejectAccountCreate: boolean;
   /** Line items de la session : nom, montant unitaire en centimes, quantité. */
@@ -83,6 +87,7 @@ export async function startFakeStripe(port = 3995): Promise<FakeStripe> {
   const accountLinks: V2Request[] = [];
   const accountRetrieves: string[] = [];
   const capabilityStatus: FakeStripe["capabilityStatus"] = {};
+  const accountIdentity: FakeStripe["accountIdentity"] = {};
   const refunds: RefundRequest[] = [];
   const refundByKey = new Map<string, unknown>();
   const refundLists: { url: string; stripeAccount?: string }[] = [];
@@ -212,7 +217,13 @@ export async function startFakeStripe(port = 3995): Promise<FakeStripe> {
         const m = req.method === "GET" && url.match(/^\/v2\/core\/accounts\/([^/?]+)/);
         if (m) {
           accountRetrieves.push(url);
-          return json(res, 200, v2Account(decodeURIComponent(m[1])));
+          if (fake.retrieveError) {
+            return json(res, fake.retrieveError, { error: { type: "api_error", message: "Panne simulée" } });
+          }
+          const id = decodeURIComponent(m[1]);
+          const account: Record<string, unknown> = v2Account(id);
+          if (url.includes("identity") && accountIdentity[id]) account.identity = { business_details: accountIdentity[id] };
+          return json(res, 200, account);
         }
       }
       if (req.method === "GET" && url.startsWith("/onboarding/")) {
@@ -239,6 +250,8 @@ export async function startFakeStripe(port = 3995): Promise<FakeStripe> {
     accountLinks,
     accountRetrieves,
     capabilityStatus,
+    accountIdentity,
+    retrieveError: null,
     lineItems(s) {
       const out: { name: string; unitAmount: number; quantity: number }[] = [];
       for (let i = 0; s.params[`line_items[${i}][quantity]`] !== undefined; i++) {

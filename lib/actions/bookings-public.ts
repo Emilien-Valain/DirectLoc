@@ -12,6 +12,7 @@ import {
   RoomUnavailableError,
   saveLines,
 } from "@/lib/booking-intake";
+import { companyBillingColumns } from "@/lib/invoicing";
 import { createDossier } from "@/lib/dossiers";
 import { syncBeforeSale } from "@/lib/ical-sync";
 import { resolveVia } from "@/lib/network";
@@ -66,6 +67,7 @@ export async function createBookingPublic(
   const guestFirstName = data.guestFirstName;
   const guestLastName = data.guestLastName;
   const guestName = fullName(guestFirstName, guestLastName);
+  const billing = companyBillingColumns(data);
   // Cases à cocher multiples : formEntries ne garde que la dernière valeur.
   const extraIds = formData.getAll("extraIds").filter((v): v is string => typeof v === "string");
   const extraQuantities = extraQuantitiesFrom(formData.entries());
@@ -96,7 +98,7 @@ export async function createBookingPublic(
         const guest = { guestName, guestFirstName, guestLastName, guestEmail, guestPhone, guestAddress, guestCountry };
         // En payant, le voyageur accepte les conditions publiées : leur texte exact est gardé sur le Dossier.
         const terms = await acceptedTermsFor(tx, tenantId);
-        const dossierId = await createDossier(tx, { tenantId, checkIn, checkOut, ...guest, ...terms, referredByTenantId });
+        const dossierId = await createDossier(tx, { tenantId, checkIn, checkOut, ...guest, ...billing, ...terms, referredByTenantId });
         const [row] = await tx
           .insert(bookings)
           .values({

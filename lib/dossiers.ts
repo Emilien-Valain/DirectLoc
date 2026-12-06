@@ -22,6 +22,10 @@ export type DossierValues = {
   guestPhone?: string | null;
   guestAddress?: string | null;
   guestCountry?: string | null;
+  /** Facture au nom d'une société (issue Facturation 02) ; NULL = particulier. */
+  billingCompany?: string | null;
+  billingAddress?: string | null;
+  billingVatNumber?: string | null;
   /** Preuve d'acceptation des conditions au paiement (lib/legal-settings.ts `acceptedTermsFor`). */
   cancellationLevel?: "flexible" | "moderate" | "strict" | "custom" | null;
   acceptedCancellationText?: string | null;

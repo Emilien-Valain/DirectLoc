@@ -1,0 +1,22 @@
+# Émission au départ et envoi
+
+Status: done
+Dépend de : 03
+
+## À faire
+- Cron `booking-emails` : avant le remerciement, `issueInvoice` pour chaque Dossier concerné ; PDF en pièce jointe de `sendPostStayThankYou` (ajouter les pièces jointes à `sendEmail` si absent). Échec d'émission (infos incomplètes) → remerciement envoyé sans facture.
+- Dossier sans email : émission seule.
+- Fiche Dossier : « Émettre maintenant » (avant le départ), « Télécharger », « Renvoyer par email ».
+
+## Tests
+E2E : cron avec départ hier → facture émise + email avec pièce jointe ; tenant incomplet → pas de facture, email parti ; Dossier annulé → rien ; « Émettre maintenant » puis cron → pas de doublon ; renvoi ; mobile.
+
+## Comments
+
+- Cron `app/api/cron/booking-emails/route.ts` : avant `claim(thankYouSentAt)`, `issueInvoice(tenant, dossier, now)` puis PDF (`invoiceAttachment`, `lib/invoices.ts`) joint à `sendPostStayThankYou(data, invoice?)` ; la réponse JSON gagne `invoices`. Refus/erreur d'émission → remerciement sans facture ; Dossier sans email → émission seule. Idempotence : unicité `invoices` + `claim` du remerciement (aucune colonne ajoutée) ; l'email part après le commit de la facture, un échec SMTP relâche le marqueur et la facture reste. `sendEmail` accepte `attachments` ; démo = aucun envoi (garde existante `isDemoTenant`), facture SPÉCIMEN quand même émise.
+- Fiche Dossier : carte « Facture » / « Facture émise » (`components/admin/InvoiceActions.tsx`, actions `issueInvoiceNow` / `resendInvoice` dans `lib/actions/invoicing.ts`, email `sendInvoiceEmail`, `invoiceEligibility` lecture seule). « Émettre maintenant » n'envoie pas d'email (le cron joint la facture au remerciement ; « Renvoyer par email » l'envoie tout de suite). `db/schema.ts` : `invoices.snapshot` typé `InvoiceSnapshot`.
+- PDF : mentions B2B (société) = pénalités de retard (3 × taux d'intérêt légal), indemnité forfaitaire 40 €, échéance (à réception) si non acquittée ; pas sur un avoir ni un particulier.
+- Limite : un Dossier dont l'émission échoue le jour du départ (infos incomplètes) n'est pas refacturé automatiquement plus tard : l'hôte utilise « Émettre maintenant ».
+- Tests : `e2e/admin/invoice-emission.spec.ts` (10), `e2e/unit/invoice.spec.ts` (+2), `e2e/mobile/invoice-emission-mobile.spec.ts` (1). Passés avec cron, dossier-emails, dossier-billing, invoice-pdf, dossier-admin, demo-guards, email-reminder, mobile dossier : 68 passés ; `tsc` et eslint OK. Obsidian : `Tests de non-régression.md`, `Déploiement.md`.
+- Correctif UX : la facturation n'était accessible que depuis la fiche Dossier, donc invisible pour une réservation d'une chambre. Cartes extraites dans `components/admin/DossierInvoicing.tsx` (server component qui charge Dossier, factures, éligibilité ; exporte aussi `Card`/`Row`), utilisé par `app/admin/dossiers/[id]/page.tsx` et par `app/admin/reservations/[id]/page.tsx` quand le Dossier n'a qu'une chambre ; plusieurs chambres → encart `data-invoicing-link` vers le Dossier. `saveDossierBilling(dossierId, returnBookingId, …)` revient sur la fiche Réservation ; toutes les actions de `lib/actions/invoicing.ts` revalident aussi `/admin/reservations/[id]`. `/admin/factures` lie déjà vers la fiche Dossier et le PDF (OK). Tests : `e2e/admin/invoice-reservation-page.spec.ts` (5), `e2e/mobile/invoice-emission-mobile.spec.ts` (+1) ; non exécutés (serveur :3000 utilisé) ; `tsc` et eslint OK. Le projet `unit` démarre aussi le webServer (config globale) : non lancé.
+- Changement : « Émettre maintenant » envoie aussi la facture au voyageur (PDF joint, même email que « Renvoyer »). `issueInvoiceNow(dossierId, returnBookingId, form)` (`lib/actions/invoicing.ts`, helper `emailInvoiceToGuest` partagé avec `resendInvoice`) redirige vers la fiche d'origine (Dossier ou Réservation) avec `?facture=envoyee|sans-email` ; bandeau `data-invoice-flash` dans `DossierInvoicing` (succès / avertissement « l'email n'a pas pu partir : utilisez Renvoyer par email », la facture reste émise). Dialogue : case `data-issue-send` cochée par défaut avec l'adresse ; sans email voyageur, `data-issue-no-email` à la place ; démo mentionnée. Cron inchangé : pas de marqueur « envoyée », la facture est encore jointe au remerciement (choix assumé : inoffensif). Tests ajoutés (non exécutés, :3000 occupé) : invoice-emission (+4), invoice-reservation-page (+2), mobile invoice-emission (+1). `tsc` et eslint OK.
