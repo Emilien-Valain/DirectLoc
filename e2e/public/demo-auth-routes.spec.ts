@@ -12,7 +12,7 @@ import { Pool } from "pg";
 const DEMO = "http://demo-tenant.localhost:3001";
 const AUTH = `${DEMO}/api/auth`;
 const DEMO_EMAIL = "demo@demo.local";
-const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.maresa";
+const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.directloc";
 const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD ?? "password";
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": `10.30.${Math.floor(Math.random() * 250)}.${Math.floor(Math.random() * 250)}` } });

@@ -5,7 +5,7 @@ import { test, expect, type Page } from "@playwright/test";
  * sans rechargement (jamais page.reload()). Lecture seule : rien n'est enregistré.
  */
 
-const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.maresa";
+const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.directloc";
 const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD ?? "password";
 
 test.use({ viewport: { width: 360, height: 760 } });

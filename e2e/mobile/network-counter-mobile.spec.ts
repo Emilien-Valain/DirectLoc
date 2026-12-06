@@ -16,7 +16,7 @@ test.afterAll(async () => {
 
 test("compteur réseau visible sur téléphone et à jour après navigation (sans rechargement)", async ({ page }) => {
   await page.goto("/login");
-  await page.fill('[name="email"]', process.env.TEST_ADMIN_EMAIL ?? "admin@test.maresa");
+  await page.fill('[name="email"]', process.env.TEST_ADMIN_EMAIL ?? "admin@test.directloc");
   await page.fill('[name="password"]', process.env.TEST_ADMIN_PASSWORD ?? "password");
   await page.click('[type="submit"]');
   await expect(page).toHaveURL(/\/admin$/);

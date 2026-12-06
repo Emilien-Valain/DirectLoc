@@ -8,7 +8,7 @@ Le point « paiement sans réservation » du rapport oral est **retiré** : si l
 - Lire `AGENTS.md` : Next.js 16 diffère de tes connaissances. Consulter `node_modules/next/dist/docs/` avant de toucher routes ou server actions.
 - Tests Playwright dans `/e2e/` : cas nominal + au moins un cas qui essaie de casser. Chaque test nettoie ses données (rejouable plusieurs fois de suite).
 - Mettre à jour la spec Obsidian `Tests de non-régression.md` (+ la page Obsidian de la feature si son comportement change). Chemin réel du vault : `/home/richard/Documents/ObsidianVault/GitSync/PROJETS/Projet Booking Manager/` (celui de CLAUDE.md est périmé).
-- Arrêter tout `next dev` sur :3000 avant `npm test` (Playwright lance son propre serveur sur :3001). Un seul runner E2E à la fois sur la machine (base `maresa_test` partagée) : ne pas lancer deux agents E2E en parallèle.
+- Arrêter tout `next dev` sur :3000 avant `npm test` (Playwright lance son propre serveur sur :3001). Un seul runner E2E à la fois sur la machine (base `directloc_test` partagée) : ne pas lancer deux agents E2E en parallèle.
 - Lancer d'abord le(s) spec(s) touché(s) : `npx playwright test e2e/admin/xxx.spec.ts`. Puis `npx tsc --noEmit` et `npx eslint <fichiers>`.
 - Plus petit correctif qui marche. Pas de nouvelle couche ni dépendance.
 - Ne PAS committer (l'humain committe). Ne jamais ajouter de co-auteur Claude.

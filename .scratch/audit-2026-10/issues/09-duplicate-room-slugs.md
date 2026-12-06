@@ -25,7 +25,7 @@ Failure cases: two rooms named "Chambre Double" → `/chambres/chambre-double` a
 
 ### 2026-10-23 — agent
 - `db/schema.ts` : `rooms_slug_tenant_idx` passe en `uniqueIndex`.
-- `db/migrations/0007_unique_room_slug.sql` (généré par `drizzle-kit generate --name unique_room_slug`, puis édité) : un `UPDATE` dédoublonne d'abord (les doublons `(tenant_id, slug)` suivants, ordre `created_at, id`, et les slugs vides reçoivent `-<6 premiers car. de l'id>`, vide → `chambre-<id6>`), puis DROP/CREATE UNIQUE INDEX. Vérifié sur une copie jetable de la DB de test avec doublons + slug vide injectés. Appliqué à `maresa_test` uniquement (psql — pas de table `__drizzle_migrations`, les migrations sont appliquées à la main).
+- `db/migrations/0007_unique_room_slug.sql` (généré par `drizzle-kit generate --name unique_room_slug`, puis édité) : un `UPDATE` dédoublonne d'abord (les doublons `(tenant_id, slug)` suivants, ordre `created_at, id`, et les slugs vides reçoivent `-<6 premiers car. de l'id>`, vide → `chambre-<id6>`), puis DROP/CREATE UNIQUE INDEX. Vérifié sur une copie jetable de la DB de test avec doublons + slug vide injectés. Appliqué à `directloc_test` uniquement (psql — pas de table `__drizzle_migrations`, les migrations sont appliquées à la main).
 - `lib/actions/rooms.ts` : `uniqueRoomSlug(tenantId, roomId, name)` — slug de base si non vide et libre (en excluant la chambre elle-même, donc ré-enregistrer ne change pas l'URL) ; sinon `<base|chambre>-<id6>`. `createRoom` génère l'id avec `crypto.randomUUID()` avant l'insert.
 - Écart : slug vide → `chambre-<id6>` plutôt que `-<id6>` (lisible, pas de tiret initial).
 - Limites connues : deux créations simultanées du même nom → la seconde lève une violation d'unicité (500) au lieu d'être suffixée ; idem si une chambre s'appelle littéralement « X abc123 » et qu'une autre reçoit `x-abc123`. Rarissime, non traité. Les anciens liens d'une chambre renommée ne redirigent pas (déjà le cas avant).
@@ -33,4 +33,4 @@ Failure cases: two rooms named "Chambre Double" → `/chambres/chambre-double` a
 - Suite complète : 294 passed, 3 skipped, 1 failed (`e2e/auth/login.spec.ts:87`, échec connu pré-existant).
 - **À faire par l'utilisateur** : appliquer `0007_unique_room_slug.sql` à la DB dev/prod (`DATABASE_URL`).
 - 2026-10-24 — User decisions: keep `chambre-<id6>` for empty slugs; no redirect from an old slug after rename for now (revisit before launch if room pages get indexed/shared: `previous_slugs` column + 301).
-- Dev DB (`maresa`) was never migrated through drizzle-kit (no `drizzle.__drizzle_migrations`), so `npm run db:migrate` cannot apply 0007 there — see follow-up below.
+- Dev DB (`directloc`) was never migrated through drizzle-kit (no `drizzle.__drizzle_migrations`), so `npm run db:migrate` cannot apply 0007 there — see follow-up below.

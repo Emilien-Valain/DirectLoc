@@ -9,7 +9,7 @@ import { deleteOrphanDossiers } from "../helpers/dossier";
  * sans rechargement (jamais page.reload() : l'app n'a ni barre d'adresse ni bouton recharger).
  */
 
-const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.maresa";
+const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.directloc";
 const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD ?? "password";
 
 const ctx = JSON.parse(

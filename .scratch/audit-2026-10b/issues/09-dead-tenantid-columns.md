@@ -1,6 +1,6 @@
 # Remove the dead `tenantId` columns on users and sessions
 
-Status: resolved — colonnes supprimées, migration 0008 appliquée sur maresa_test
+Status: resolved — colonnes supprimées, migration 0008 appliquée sur directloc_test
 Group: Should fix (lean)
 
 ## Problem
@@ -24,6 +24,6 @@ Group: Should fix (lean)
 - Grep : aucun lecteur de `users.tenantId` / `sessions.tenantId` hors la relation Drizzle `usersRelations.tenant` (inutilisée, retirée avec `tenantsRelations.users`).
 - Retirés : 2 colonnes de `db/schema.ts`, les 2 `additionalFields` de `lib/auth.ts`, l'écriture dans `scripts/create-admin.ts` et `e2e/global-setup.ts`.
 - `npm run db:generate` → `db/migrations/0008_foamy_zombie.sql` : 2 DROP CONSTRAINT (FK) + 2 DROP COLUMN, rien d'autre.
-- Appliquée sur `maresa_test` via psql. **Pas appliquée sur la DB dev `maresa`** : lancer `npm run db:migrate`.
+- Appliquée sur `directloc_test` via psql. **Pas appliquée sur la DB dev `directloc`** : lancer `npm run db:migrate`.
 - `npx tsc --noEmit` OK ; suite complète OK (login, subdomain session, multi-tenant).
 - Obsidian : `Schema DB.md` mis à jour.

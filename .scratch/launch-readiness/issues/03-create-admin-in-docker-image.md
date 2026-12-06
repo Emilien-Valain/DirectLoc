@@ -13,7 +13,7 @@ Une commande documentée qui crée un tenant + admin **depuis le conteneur de pr
 ## Done quand
 
 - `docker build .` réussit et `docker run --rm <img> node scripts/create-admin.mjs --help` (ou sans args) affiche l'usage sans crash de module manquant.
-- Contre la DB dev locale (`maresa`, conteneur `maresa-pg`, réseau host), la création d'un tenant jetable fonctionne puis le tenant est supprimé.
+- Contre la DB dev locale (`directloc`, conteneur `directloc-pg`, réseau host), la création d'un tenant jetable fonctionne puis le tenant est supprimé.
 - Le Dockerfile reste multi-stage ; pas de `node_modules` complet dans le runner.
 
 ## Comments
@@ -33,7 +33,7 @@ node scripts/create-admin.mjs --name "Hôtel du Coin" --slug hotel-du-coin --dom
 **Vérification** :
 - `docker build .` tel quel **échoue avant mon étape**, problème préexistant : `next build` → « Failed to collect page data for /api/admin/stripe/status » car `lib/stripe.ts` lève `STRIPE_SECRET_KEY manquant` à l'évaluation du module. À traiter à part (lazy init dans `lib/stripe.ts`, ou variable dispo au build dans Coolify). Pour vérifier, build avec une copie du Dockerfile ajoutant seulement `ENV STRIPE_SECRET_KEY=sk_test_dummy` avant `npm run build` → rc=0.
 - `docker run --rm <img> node scripts/create-admin.mjs --help` → affiche l'usage, exit 1, aucune erreur de module.
-- `docker run --rm --network host -e DATABASE_URL=postgres://postgres@localhost:5432/maresa <img> node scripts/create-admin.mjs --name "Test CA03" --slug zz-ca03-test --email zz-ca03@example.test --password '…' --template boutique` → tenant, propriété, admin, accès créés (rc=0). Hash vérifié avec `verifyPassword` de `better-auth/crypto` → `true`. Relance avec le même email sans `--link-existing` → refus attendu (rc=1).
+- `docker run --rm --network host -e DATABASE_URL=postgres://postgres@localhost:5432/directloc <img> node scripts/create-admin.mjs --name "Test CA03" --slug zz-ca03-test --email zz-ca03@example.test --password '…' --template boutique` → tenant, propriété, admin, accès créés (rc=0). Hash vérifié avec `verifyPassword` de `better-auth/crypto` → `true`. Relance avec le même email sans `--link-existing` → refus attendu (rc=1).
 - Nettoyage : tenant/propriété/user/account/user_tenants supprimés (compte final 0|0), image supprimée.
 - Non vérifié : connexion réelle via l'UI avec ce compte (seul le hash a été vérifié).
 

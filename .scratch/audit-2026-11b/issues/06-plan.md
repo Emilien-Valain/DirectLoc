@@ -215,7 +215,7 @@ Ce sont des specs récentes, avec des tests en scénario qui portent beaucoup de
 
 ## Phase 2 (après accord humain)
 
-Appliquer section par section, une spec à la fois. Lancer ensuite chaque spec modifiée seule (`npx playwright test e2e/admin/<spec>`), une à la fois, la base `maresa_test` étant partagée. Mettre à jour « Tests de non-régression.md » dans le vault (le chemin réel figure dans le README de l'audit).
+Appliquer section par section, une spec à la fois. Lancer ensuite chaque spec modifiée seule (`npx playwright test e2e/admin/<spec>`), une à la fois, la base `directloc_test` étant partagée. Mettre à jour « Tests de non-régression.md » dans le vault (le chemin réel figure dans le README de l'audit).
 
 ## Appliqué
 

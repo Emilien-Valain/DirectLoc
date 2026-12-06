@@ -137,7 +137,7 @@ test.describe("Admin — Réseau des Voisins : saisie « Venu par le réseau »"
 
     const mails = networkMails();
     expect(mails).toHaveLength((await hostAdmins()) + 1);
-    const toHost = mails.find((m) => m.to.includes(process.env.TEST_ADMIN_EMAIL ?? "admin@test.maresa"));
+    const toHost = mails.find((m) => m.to.includes(process.env.TEST_ADMIN_EMAIL ?? "admin@test.directloc"));
     const toVoisin = mails.find((m) => m.to.includes(V_ADMIN));
     expect(mailSubject(toHost!)).toBe(`Réservation obtenue grâce à ${V_NAME} (réseau DirectLoc)`);
     expect(mailSubject(toVoisin!)).toMatch(/^Réseau DirectLoc : le voyageur orienté vers /);

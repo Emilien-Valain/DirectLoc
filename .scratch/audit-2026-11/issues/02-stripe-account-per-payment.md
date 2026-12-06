@@ -83,6 +83,6 @@ Nettoyage : supprimer les lignes insérées, et remettre le compte Stripe des te
 ## Comments
 
 Fichiers : `db/schema.ts`, `db/migrations/0033_payments_stripe_account.sql` (+ journal, snapshot 0033), `lib/checkout-lines.ts` (renvoie `account`), `lib/actions/bookings-public.ts`, `lib/actions/dossier-public.ts`, `lib/refund-sync.ts`, `lib/dossier-admin.ts`, `lib/disputes.ts` (`stripeFor(tenantId, paymentId)`).
-Migration appliquée sur `maresa` (dev, `npm run db:migrate`) et sur `maresa_test` via psql (base non suivie par drizzle, `global-setup` ne migre pas). Nouvelle base de test ou prod : appliquer 0033.
+Migration appliquée sur `directloc` (dev, `npm run db:migrate`) et sur `directloc_test` via psql (base non suivie par drizzle, `global-setup` ne migre pas). Nouvelle base de test ou prod : appliquer 0033.
 Tests ajoutés : `refund-webhook.spec.ts` (ancien compte : courant/rival ignorés, ancien synchronisé), `disputes.spec.ts` (création + accepter hôtel déconnecté), `refunds.spec.ts` (reconnecté et déconnecté), `direct-charge.spec.ts` (colonne = compte tenant / NULL démo). Les 7 specs listés : 75 passés. tsc et eslint verts.
 Restant : le flux multi-chambres (`dossier-public.ts`) n'a pas d'assertion directe sur la colonne (même code, couvert par tsc et le test une chambre). Obsidian : Schema DB, Tests de non-régression.

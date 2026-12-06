@@ -11,7 +11,7 @@ import { startFakeStripe, type FakeStripe } from "../helpers/fake-stripe";
  * brouillon puis envoi confirmé sans recharger.
  */
 
-const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.maresa";
+const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.directloc";
 const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD ?? "password";
 const ctx = JSON.parse(
   fs.readFileSync(path.join(process.cwd(), "e2e", ".auth", "test-context.json"), "utf-8"),

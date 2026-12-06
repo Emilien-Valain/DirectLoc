@@ -7,7 +7,7 @@ import { test, expect, type Page } from "@playwright/test";
  * Ne jamais appeler page.reload() ici : le bug appart-alma (2026-11-18) ne se voyait qu'ainsi.
  */
 
-const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.maresa";
+const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.directloc";
 const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD ?? "password";
 
 async function login(page: Page) {

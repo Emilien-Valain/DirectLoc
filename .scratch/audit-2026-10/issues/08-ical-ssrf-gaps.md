@@ -9,7 +9,7 @@ Tenant admins enter iCal URLs (`lib/actions/ical-sources.ts` → `icalSourceSche
 
 The blocklist `BLOCKED_HOSTS` (`lib/validation.ts:61`) only matches the hostname text. Passing today:
 - `http://169.254.169.254/latest/meta-data/` (cloud metadata, link-local)
-- Docker service names: `http://maresa-pg:5432/`, `http://coolify:8000/`
+- Docker service names: `http://directloc-pg:5432/`, `http://coolify:8000/`
 - A public domain whose DNS resolves to `10.x` / `127.x` (e.g. `127.0.0.1.nip.io`)
 - A public URL that 302-redirects to an internal host (`fetch` follows redirects)
 - IPv6 ULA / mapped forms (`[fc00::1]`, `[::ffff:127.0.0.1]`)

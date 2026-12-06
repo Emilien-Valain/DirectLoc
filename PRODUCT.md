@@ -48,7 +48,7 @@ Take back control of bookings and your own site, without OTA commission, with lo
 
 ## Brand Commitments
 
-- Product name is **DirectLoc** everywhere. "MaRésa" is a legacy name still present in admin/auth screens and should be replaced.
+- Product name is **DirectLoc** everywhere.
 - Domain: directloc.app.
 - Guest-facing sites carry the host's brand, not DirectLoc's.
 

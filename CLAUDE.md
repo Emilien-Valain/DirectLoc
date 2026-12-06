@@ -3,7 +3,7 @@
 # Documentation du projet
 
 Toute la documentation du projet se trouve dans l'Obsidian Vault :
-`/home/richard/Documents/Obsidian Vault/SyncGit/Projet Booking Manager/`
+`/home/richard/Documents/ObsidianVault/GitSync/PROJETS/Projet DirectLoc/`
 
 Avant d'implémenter une feature, de prendre une décision d'architecture, ou de répondre à une question sur le projet, **consulte d'abord les fichiers Obsidian pertinents** :
 
@@ -25,7 +25,7 @@ Quand tu modifies le comportement d'une feature documentée dans Obsidian, **met
 Pour toute nouvelle fonctionnalité ou modification d'une fonctionnalité existante, tu dois :
 
 1. **Écrire ou mettre à jour les tests Playwright** dans `/e2e/` avant de considérer la tâche terminée.
-2. **Mettre à jour le fichier de spécifications** dans l'Obsidian Vault : `/home/richard/Documents/Obsidian Vault/SyncGit/Projet Booking Manager/Tests de non-régression.md`. Ce fichier est la source de vérité humaine — maintiens-le synchronisé avec les tests réels.
+2. **Mettre à jour le fichier de spécifications** dans l'Obsidian Vault : `/home/richard/Documents/ObsidianVault/GitSync/PROJETS/Projet DirectLoc/Tests de non-régression.md`. Ce fichier est la source de vérité humaine — maintiens-le synchronisé avec les tests réels.
 3. Les tests sont dans `/e2e/`, organisés par domaine : `auth/`, `admin/`, `public/`, `payment/`, `mobile/` (admin en application installée sur téléphone : projet Playwright `mobile`, Pixel 7, jamais de `page.reload()`).
 4. Utilise `test.skip(...)` pour les tests dont le code applicatif n'est pas encore écrit. Ne laisse jamais un test sans stub.
 

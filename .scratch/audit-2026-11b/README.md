@@ -4,7 +4,7 @@ Source : 5e audit (2026-11-30) — 4 agents lecture seule (tests admin/auth/mobi
 
 ## Règles pour chaque agent
 Identiques à `.scratch/audit-2026-11/README.md` (Next 16 : lire `node_modules/next/dist/docs/` ; vault Obsidian réel : `/home/richard/Documents/ObsidianVault/GitSync/PROJETS/Projet Booking Manager/` ; ne pas committer ; `Status: resolved — …` en tête + `## Comments`).
-**Spécifique à ce lot : aucun agent ne lance Playwright E2E** (base `maresa_test` partagée). Seulement `npx tsc --noEmit`, `npx eslint <fichiers>` et `npx playwright test --project=unit`. Les specs E2E touchés sont listés dans `## Comments` et lancés ensuite un par un.
+**Spécifique à ce lot : aucun agent ne lance Playwright E2E** (base `directloc_test` partagée). Seulement `npx tsc --noEmit`, `npx eslint <fichiers>` et `npx playwright test --project=unit`. Les specs E2E touchés sont listés dans `## Comments` et lancés ensuite un par un.
 
 ## Index
 

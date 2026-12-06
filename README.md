@@ -47,8 +47,8 @@ Next.js 16 / React 19 / TypeScript / Tailwind v4 / Drizzle ORM / PostgreSQL / Be
 npm install
 
 # PostgreSQL (ici en Docker)
-docker run -d --name maresa-pg -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
-createdb -h localhost -U postgres maresa
+docker run -d --name directloc-pg -p 5432:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17
+createdb -h localhost -U postgres directloc
 
 # .env.local : DATABASE_URL, BETTER_AUTH_URL, SMTP_*, STRIPE_* … (voir ci-dessous)
 npm run db:migrate

@@ -8,7 +8,7 @@ import { test, expect } from "@playwright/test";
  * Objectif : s'assurer qu'aucune régression n'expose des données ou ne casse l'auth.
  */
 
-const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.maresa";
+const ADMIN_EMAIL = process.env.TEST_ADMIN_EMAIL ?? "admin@test.directloc";
 const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD ?? "password";
 
 // ─── Happy path ────────────────────────────────────────────────────────────────
@@ -195,7 +195,7 @@ test.describe("Auth — Connexion admin", () => {
   });
 
   test("inscription publique refusée : aucun compte créé, même sans cookie (audit 2026-10c/1)", async ({ request }) => {
-    const email = `intrus-${Date.now()}@test.maresa`;
+    const email = `intrus-${Date.now()}@test.directloc`;
     const res = await request.post("http://localhost:3001/api/auth/sign-up/email", {
       data: { email, password: "motdepasse-intrus", name: "Intrus" },
     });
