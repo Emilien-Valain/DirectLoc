@@ -92,6 +92,36 @@ test.describe("Admin — Paramètres", () => {
     await pool.end();
   });
 
+  test("lien d'export iCal sur le domaine plateforme (Booking refuse les domaines clients), servi en text/calendar", async ({ page }) => {
+    const { apiRoomId, tenantId } = loadTestContext();
+    const name = `Export Domain ${RUN_ID}`;
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL });
+    // Le lien d'export ne s'affiche que pour une chambre qui a au moins une source.
+    await pool.query(
+      "INSERT INTO ical_sources (tenant_id, room_id, name, url, active) VALUES ($1, $2, $3, $4, false)",
+      [tenantId, apiRoomId, name, `https://www.airbnb.com/calendar/ical/export-${RUN_ID}.ics`],
+    );
+    try {
+      await page.goto("/admin/parametres");
+      await page.getByRole("tab", { name: "Calendriers et paiements" }).click();
+      const expected = `http://directloc.localhost:3001/api/ical/${apiRoomId}.ics`;
+      const shown = page.getByTestId("ical-export-url").filter({ hasText: apiRoomId });
+      await expect(shown).toHaveText(expected);
+      // Jamais le domaine de l'admin (celui du client)
+      await expect(page.getByTestId("ical-export-url").filter({ hasText: "//localhost:" })).toHaveCount(0);
+
+      const res = await page.request.get(expected);
+      expect(res.status()).toBe(200);
+      expect(res.headers()["content-type"]).toContain("text/calendar");
+      expect(await res.text()).toMatch(/^BEGIN:VCALENDAR\r\n/);
+      // Une chambre inconnue reste 404 sur le domaine plateforme aussi
+      expect((await page.request.get("http://directloc.localhost:3001/api/ical/00000000-0000-0000-0000-000000000000.ics")).status()).toBe(404);
+    } finally {
+      await pool.query("DELETE FROM ical_sources WHERE tenant_id = $1 AND name = $2", [tenantId, name]);
+      await pool.end();
+    }
+  });
+
   // ─── Sécurité ──────────────────────────────────────────────────────────────
 
   test("XSS dans le nom de source iCal est échappé, aucun dialog", async ({ page }) => {

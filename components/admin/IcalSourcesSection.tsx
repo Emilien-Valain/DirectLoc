@@ -222,6 +222,7 @@ export default function IcalSourcesSection({
                         Lien d&apos;export (à coller dans Airbnb / Booking)
                       </p>
                       <p
+                        data-testid="ical-export-url"
                         className="font-mono text-[12px] mt-0.5 truncate"
                         style={{ color: "var(--admin-text-muted)" }}
                       >

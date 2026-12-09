@@ -20,6 +20,13 @@ export default async function ParametresPage() {
   const host = headersList.get("host") ?? "localhost:3000";
   const proto = headersList.get("x-forwarded-proto") ?? "http";
   const baseUrl = `${proto}://${host}`;
+  // Export iCal servi sur le domaine plateforme (MARKETING_HOST), pas sur le
+  // domaine du client : Booking.com a refusé « URL iCal non valide » sans même
+  // l'appeler pour appart-alma.fr, et accepté le même export via directloc.app
+  // (2026-12-09). /api/ical/ est sans tenant d'hôte (proxy.ts), donc ça marche.
+  const marketingHost = process.env.MARKETING_HOST;
+  const port = host.includes(":") ? `:${host.split(":")[1]}` : "";
+  const icalBaseUrl = marketingHost ? `${proto}://${marketingHost}${port}` : baseUrl;
 
   const [tenant] = await db
     .select({
@@ -93,7 +100,7 @@ export default async function ParametresPage() {
           domain: tenant.domain,
         }}
         config={config}
-        baseUrl={baseUrl}
+        baseUrl={icalBaseUrl}
         rooms={tenantRooms}
         icalSources={sources.map((s) => ({
           id: s.id,
