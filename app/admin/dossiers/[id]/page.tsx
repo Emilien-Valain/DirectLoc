@@ -28,6 +28,9 @@ import { isDemoTenant } from "@/lib/demo";
 import { Card, DossierInvoicing, Row } from "@/components/admin/DossierInvoicing";
 import { cancellationRefund, cents, refundSuggestion, uniqueShortcuts } from "@/lib/refund-amounts";
 import { CancelRefundFields, RefundButton } from "@/components/admin/RefundForms";
+import { ResendConfirmationButton } from "@/components/admin/ResendConfirmationButton";
+import { EmailBounceBanners } from "@/components/admin/EmailBounceBanners";
+import { getDossierBounces } from "@/lib/email-bounces";
 
 export const metadata = { title: "Dossier" };
 
@@ -84,11 +87,15 @@ export default async function DossierPage({
   if (!found || found.bookings.length === 0) notFound();
   const { dossier, bookings, payment } = found;
 
-  const [refundRows, disputeRows, demo] = await Promise.all([
+  const [refundRows, disputeRows, demo, bounces] = await Promise.all([
     getDossierRefunds(tenantId, id),
     getDossierDisputes(tenantId, id),
     isDemoTenant(tenantId),
+    getDossierBounces(tenantId, id),
   ]);
+  // « Corriger l'email » d'un refus permanent : une réservation encore active du Dossier (tout le Dossier suit).
+  const firstActive = bookings.find((b) => b.status === "pending" || b.status === "confirmed");
+  const editHref = firstActive ? `/admin/reservations/${firstActive.id}/modifier` : null;
   const dispute = disputeRows.some((d) => disputeIsOpen(d.status));
   // Litige perdu : la banque a repris l'argent, compté comme remboursé dans l'encaissé net.
   const money = dossierMoney(bookings, payment, refundedTotal(refundRows) + lostDisputeTotal(disputeRows));
@@ -194,6 +201,13 @@ export default async function DossierPage({
             <span data-billing-flash>Destinataire de la facture enregistré.</span>
           </StatusBanner>
         )}
+        <EmailBounceBanners
+          bounces={bounces}
+          guest={{ name: dossier.guestName, email: dossier.guestEmail, phone: dossier.guestPhone }}
+          dossierId={dossier.id}
+          editHref={editHref}
+          withActions
+        />
         {query.enregistre && (
           <StatusBanner variant="success">
             Dossier enregistré : {bookings.length} chambres. Ces nuits ne sont plus proposées sur votre site.
@@ -639,6 +653,7 @@ export default async function DossierPage({
         )}
         {dossier.guestAddress && <Row label="Adresse" value={dossier.guestAddress} />}
         {dossier.guestCountry && <Row label="Pays" value={countryName(dossier.guestCountry)} />}
+        {bookings.some((b) => b.status === "confirmed") && <ResendConfirmationButton dossierId={dossier.id} />}
         <p className="px-4 sm:px-5 pt-1 text-[12px]" style={{ color: "var(--admin-text-subtle)" }}>
           Pour corriger le voyageur, modifiez l&apos;une des réservations : tout le Dossier suit.
           {dossier.createdAt &&

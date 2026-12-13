@@ -1,8 +1,22 @@
 import type { CapturedMail } from "./smtp-sink";
 
-/** Corps d'un mail capturé, quoted-printable décodé en UTF-8 (accents compris). */
-export function mailBody(mail: CapturedMail): string {
-  const joined = mail.raw.replace(/=\r\n/g, "");
+/**
+ * Une partie d'un mail multipart (« text/html » ou « text/plain ») : en-têtes du message + corps de
+ * cette partie. Tout email part en HTML + texte (lib/email-text.ts) ; les recherches de contenu et
+ * d'échappement XSS portent sur le HTML (le texte brut affiche « <script> » tel quel, sans danger).
+ */
+function mailPart(raw: string, type: "text/html" | "text/plain"): string | null {
+  const at = raw.search(new RegExp(`^Content-Type: ${type}`, "mi"));
+  if (at === -1) return null;
+  const headersEnd = raw.indexOf("\r\n\r\n");
+  const bodyStart = raw.indexOf("\r\n\r\n", at);
+  if (bodyStart === -1) return null;
+  const end = raw.indexOf("\r\n--", bodyStart + 4);
+  return raw.slice(0, headersEnd) + "\r\n\r\n" + raw.slice(bodyStart + 4, end === -1 ? undefined : end);
+}
+
+function decodeQuotedPrintable(raw: string): string {
+  const joined = raw.replace(/=\r\n/g, "");
   const bytes: number[] = [];
   for (let i = 0; i < joined.length; i++) {
     const hex = joined.slice(i + 1, i + 3);
@@ -14,6 +28,19 @@ export function mailBody(mail: CapturedMail): string {
     }
   }
   return Buffer.from(bytes).toString("utf8");
+}
+
+/** Corps HTML d'un mail capturé (en-têtes du message compris), quoted-printable décodé en UTF-8 (accents compris). */
+export function mailBody(mail: CapturedMail): string {
+  return decodeQuotedPrintable(mailPart(mail.raw, "text/html") ?? mail.raw);
+}
+
+/** Version texte (text/plain) d'un mail capturé, sans les en-têtes ; null si le mail n'en a pas. */
+export function mailPlainText(mail: CapturedMail): string | null {
+  const part = mailPart(mail.raw, "text/plain");
+  if (part === null) return null;
+  const full = decodeQuotedPrintable(part);
+  return full.slice(full.indexOf("\r\n\r\n") + 4);
 }
 
 /** Sujet décodé (encoded-word =?UTF-8?Q?…?= ou =?UTF-8?B?…?= de nodemailer). */

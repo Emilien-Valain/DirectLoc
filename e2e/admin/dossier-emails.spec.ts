@@ -424,4 +424,47 @@ test.describe("Emails par Dossier", () => {
       await sink.stop();
     }
   });
+
+  test("« Renvoyer la confirmation » : un email au voyageur listant les chambres, confirmé sur place ; absent sans chambre confirmée", async ({ page }) => {
+    const { dossierId } = await insertDossier({
+      rooms: [
+        { roomId: roomA, total: "270.00", guests: 2 },
+        { roomId: roomB, total: "150.50", guests: 3 },
+      ],
+      checkIn: "2036-08-04",
+      checkOut: "2036-08-06",
+      status: "confirmed",
+      guestName: XSS_NAME,
+    });
+    const pending = await insertDossier({ rooms: [{ roomId: roomA, total: "100.00", guests: 1 }], checkIn: "2036-09-01", checkOut: "2036-09-02", status: "pending" });
+    let dialog = false;
+    page.on("dialog", (d) => { dialog = true; void d.dismiss(); });
+    const sink = await startSmtpSink();
+    try {
+      await page.goto(`/admin/dossiers/${dossierId}`);
+      await page.locator("[data-confirmation-resend]").click();
+      await expect(page.locator("[data-confirmation-resent]")).toHaveText(`Confirmation envoyée à ${EMAIL}.`);
+      const confirmations = () => sink.mails.filter((m) => m.to.includes(EMAIL) && mailSubject(m).startsWith("Confirmation de réservation"));
+      await expect.poll(() => confirmations().length).toBe(1);
+      const body = mailBody(confirmations()[0]);
+      expect(body).toContain(NAME_A);
+      expect(body).toContain(NAME_B);
+      expect(body).toContain("420.50 &euro;");
+      expect(body).not.toContain("<script>alert(1)</script>");
+      expect(dialog).toBe(false);
+      // Pas d'alerte admin : seul le voyageur reçoit le renvoi.
+      expect(sink.mails.every((m) => m.to.includes(EMAIL))).toBe(true);
+
+      // Deuxième clic = deuxième envoi (demande explicite de l'hôte).
+      await page.locator("[data-confirmation-resend]").click();
+      await expect.poll(() => confirmations().length).toBe(2);
+
+      // Dossier en attente de paiement : rien à confirmer, pas de bouton.
+      await page.goto(`/admin/dossiers/${pending.dossierId}`);
+      await expect(page.getByText(`Famille Mail ${STAMP}`).first()).toBeVisible();
+      await expect(page.locator("[data-confirmation-resend]")).toHaveCount(0);
+    } finally {
+      await sink.stop();
+    }
+  });
 });

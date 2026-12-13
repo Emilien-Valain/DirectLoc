@@ -241,6 +241,36 @@ export const dossiers = pgTable(
   (table) => [index("dossiers_tenant_idx").on(table.tenantId)],
 );
 
+// ─── EMAILS REFUSÉS (webhook Resend `email.bounced`) ─────────────────────────
+// Un email au voyageur refusé par sa messagerie : bandeau sur la fiche Dossier, bloc sur l'accueil.
+// Une ligne par (Dossier, type d'email) : un nouveau refus du même email la met à jour. Supprimée
+// quand l'hôte le renvoie avec succès ou le marque comme traité (pas d'historique).
+
+export const emailBounces = pgTable(
+  "email_bounces",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    dossierId: uuid("dossier_id")
+      .notNull()
+      .references(() => dossiers.id, { onDelete: "cascade" }),
+    // Type d'email (lib/email-kinds.ts) : confirmation, reminder, invoice… ; « other » si non reconnu.
+    kind: text("kind").notNull(),
+    subject: text("subject").notNull().default(""),
+    // Réponse du serveur destinataire (« 550 5.7.1 … LPN007_510 »).
+    reason: text("reason"),
+    // Refus ponctuel (filtre anti-spam) plutôt qu'adresse inexistante.
+    transient: boolean("transient").notNull().default(false),
+    bouncedAt: timestamp("bounced_at").notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("email_bounces_dossier_kind_uniq").on(table.dossierId, table.kind),
+    index("email_bounces_tenant_idx").on(table.tenantId),
+  ],
+);
+
 // ─── REFERRALS (Renvois du Réseau des Voisins) ───────────────────────────────
 // Un clic « aller chez ce Voisin » : aucune donnée voyageur, seulement le séjour cherché.
 

@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { startSmtpSink } from "../helpers/smtp-sink";
+import { mailBody } from "../helpers/mail-body";
 
 /**
  * Référencement de la vitrine directloc.app : canonical, Open Graph, JSON-LD, pages éditoriales.
@@ -112,7 +113,7 @@ test.describe("Vitrine — référencement", () => {
       await form.getByRole("button", { name: "Être rappelé" }).click();
       await expect(form.getByRole("status")).toContainText("C'est noté");
       await expect.poll(() => mails.mails.length).toBe(1);
-      expect(mails.mails[0].raw).not.toContain("<script>");
+      expect(mailBody(mails.mails[0])).not.toContain("<script>");
     } finally {
       await mails.stop();
     }

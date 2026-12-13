@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { startSmtpSink } from "../helpers/smtp-sink";
+import { mailBody } from "../helpers/mail-body";
 
 /**
  * Site vitrine directloc.app (monde « Almanach »).
@@ -190,7 +191,7 @@ test.describe("Site vitrine — formulaire de rappel", () => {
       await expect.poll(() => sink.mails.length).toBe(1);
       const mail = sink.mails[0];
       expect(mail.to.join()).toContain("operateur@directloc.test");
-      expect(mail.raw).not.toContain("<script>");
+      expect(mailBody(mail)).not.toContain("<script>");
       expect(dialog).toBe(false);
     } finally {
       await sink.stop();

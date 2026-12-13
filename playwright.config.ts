@@ -8,6 +8,7 @@ config({ path: ".env.test" });
 // Le webServer et les tests (cron) doivent partager le même secret.
 process.env.CRON_SECRET ??= "test-cron-secret-for-playwright";
 process.env.STRIPE_CONNECT_WEBHOOK_SECRET ??= "whsec_test_connect_for_playwright";
+process.env.RESEND_WEBHOOK_SECRET ??= "whsec_" + Buffer.from("resend-webhook-secret-playwright").toString("base64");
 
 export default defineConfig({
   testDir: "./e2e",
@@ -85,6 +86,7 @@ export default defineConfig({
       STRIPE_SECRET_KEY: process.env.STRIPE_SECRET_KEY ?? "sk_test_placeholder",
       STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET ?? "whsec_test_XXXX",
       STRIPE_CONNECT_WEBHOOK_SECRET: process.env.STRIPE_CONNECT_WEBHOOK_SECRET,
+      RESEND_WEBHOOK_SECRET: process.env.RESEND_WEBHOOK_SECRET,
       // Faux Stripe local (e2e/helpers/fake-stripe.ts), démarré par les specs qui en ont besoin ;
       // ailleurs la connexion est refusée = Stripe indisponible (même effet que la clé placeholder).
       STRIPE_API_BASE: "http://localhost:3995",

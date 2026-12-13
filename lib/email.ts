@@ -3,6 +3,8 @@ import type { TenantConfig } from "@/lib/tenant-context";
 import { isDemoTenant } from "@/lib/demo";
 import { emailVariables, fillTemplate, type EmailTemplateContext } from "@/lib/email-template";
 import { icalErrorLabel } from "@/lib/ical-error-labels";
+import { htmlToText, senderName } from "@/lib/email-text";
+import { BOUNCE_LABELS, guestSubject, type BounceKind } from "@/lib/email-kinds";
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
@@ -128,10 +130,11 @@ type SendOptions = {
 async function sendEmail({ to, subject, html, hotelName, replyTo, tenantId, attachments }: SendOptions) {
   if (tenantId && (await isDemoTenant(tenantId))) return;
   await transporter.sendMail({
-    from: `${hotelName} <${fromAddress}>`,
+    from: { name: senderName(hotelName), address: fromAddress },
     to,
     subject,
     html,
+    text: htmlToText(html),
     ...(replyTo ? { replyTo } : {}),
     ...(attachments?.length ? { attachments } : {}),
   });
@@ -345,7 +348,7 @@ ${customMessage}
   await sendEmail({
     tenantId: data.tenantId ?? null,
     to: guestEmail,
-    subject: `Confirmation de réservation — ${hotelName}`,
+    subject: guestSubject.confirmation(hotelName),
     html,
     hotelName,
     replyTo: config?.email,
@@ -378,7 +381,7 @@ ${renderQuestionLine(config)}`;
   await sendEmail({
     tenantId: data.tenantId ?? null,
     to: guestEmail,
-    subject: `Votre réservation a été modifiée — ${hotelName}`,
+    subject: guestSubject.modification(hotelName),
     html: renderEmailLayout({ hotelName, config }, body),
     hotelName,
     replyTo: config?.email,
@@ -398,7 +401,7 @@ ${renderQuestionLine(config)}`;
   await sendEmail({
     tenantId: data.tenantId ?? null,
     to: guestEmail,
-    subject: `Votre réservation a été modifiée — ${hotelName}`,
+    subject: guestSubject.modification(hotelName),
     html: renderEmailLayout({ hotelName, config }, body),
     hotelName,
     replyTo: config?.email,
@@ -670,7 +673,7 @@ export async function sendBookingCancellation(data: CancellationEmailData) {
   await sendEmail({
     tenantId: data.tenantId ?? null,
     to: guestEmail,
-    subject: `Réservation annulée — ${hotelName}`,
+    subject: guestSubject.cancellation(hotelName),
     html,
     hotelName,
     replyTo: config?.email,
@@ -723,7 +726,7 @@ export async function sendPartialCancellation(data: PartialCancellationData) {
   await sendEmail({
     tenantId: data.tenantId ?? null,
     to: guestEmail,
-    subject: `Annulation partielle de votre réservation — ${hotelName}`,
+    subject: guestSubject.partial_cancellation(hotelName),
     html: renderEmailLayout({ hotelName, config }, body),
     hotelName,
     replyTo: config?.email,
@@ -754,7 +757,7 @@ export async function sendRefundNotice(data: {
   await sendEmail({
     tenantId: data.tenantId,
     to: guestEmail,
-    subject: `Remboursement de ${euros(amount)} € pour votre réservation — ${hotelName}`,
+    subject: guestSubject.refund(euros(amount), hotelName),
     html: renderEmailLayout({ hotelName, config }, body),
     hotelName,
     replyTo: config?.email,
@@ -789,6 +792,51 @@ export async function sendRefundFailedAlert(data: {
     subject: `Remboursement de ${amount} € échoué (${guestName})`,
     html: renderEmailLayout({ hotelName, config }, body),
     hotelName: `DirectLoc`,
+  });
+}
+
+/**
+ * Alerte admin : la messagerie du voyageur a refusé un email (webhook Resend `email.bounced`).
+ * L'hôte doit le prévenir autrement ; « Renvoyer {cet email} » reste possible depuis la fiche Dossier.
+ * Sans tenant (aucun Dossier à cette adresse) : alerte opérateur.
+ */
+export async function sendEmailBouncedAlert(data: {
+  tenantId: string | null;
+  adminEmail: string;
+  hotelName: string;
+  config?: TenantConfig;
+  guestName: string | null;
+  guestEmail: string;
+  guestPhone: string | null;
+  checkIn?: Date;
+  checkOut?: Date;
+  /** Type de l'email refusé (lib/email-kinds.ts) ; absent pour l'opérateur. */
+  kind?: BounceKind;
+  /** Objet de l'email refusé. */
+  subject: string;
+  /** Réponse du serveur destinataire. */
+  reason: string;
+  /** Refus ponctuel (filtre anti-spam…) plutôt qu'adresse inexistante. */
+  transient: boolean;
+}) {
+  const { guestName, guestEmail, guestPhone, hotelName, config, checkIn, checkOut, subject, reason } = data;
+  const who = guestName ? `${escapeHtml(guestName)} (${escapeHtml(guestEmail)})` : escapeHtml(guestEmail);
+  const stay = checkIn && checkOut ? `, s&eacute;jour du ${formatDate(checkIn)} au ${formatDate(checkOut)}` : "";
+  const cause = data.transient
+    ? "Sa messagerie a bloqu&eacute; l'email (filtre anti-spam) : l'adresse est valide."
+    : "L'adresse semble ne pas exister : demandez au voyageur une autre adresse.";
+  const p = '<p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6;">';
+  const body = `
+<h2 style="margin: 0 0 16px 0; font-size: 22px; font-weight: 600; color: #b42318;">Email non d&eacute;livr&eacute;</h2>
+${p}L'email ${subject ? `&laquo;&nbsp;${escapeHtml(subject)}&nbsp;&raquo; ` : ""}envoy&eacute; &agrave; ${who}${stay} n'est pas arriv&eacute;. ${cause}</p>
+${p}<strong>Pr&eacute;venez le voyageur directement</strong>${guestPhone ? ` (t&eacute;l&eacute;phone : <a href="tel:${escapeHtml(guestPhone.replace(/[^\d+]/g, ""))}">${escapeHtml(guestPhone)}</a>)` : ""}.${data.tenantId ? ` Vous pourrez ensuite lui renvoyer ${escapeHtml(BOUNCE_LABELS[data.kind ?? "other"].resend)} depuis la fiche du Dossier (bouton &laquo;&nbsp;Renvoyer&nbsp;&raquo; du bandeau rouge), ${data.transient ? "par exemple apr&egrave;s qu'il a ajout&eacute; l'exp&eacute;diteur &agrave; ses contacts" : "apr&egrave;s avoir corrig&eacute; son adresse"}. L'alerte reste aussi sur votre accueil tant qu'elle n'est pas trait&eacute;e.` : ""}</p>
+${reason ? `<p style="margin: 0; font-size: 13px; color: #666; line-height: 1.5;">R&eacute;ponse du serveur : <code>${escapeHtml(reason)}</code></p>` : ""}`;
+  await sendEmail({
+    tenantId: data.tenantId,
+    to: data.adminEmail,
+    subject: `Email non délivré à ${guestName ?? guestEmail}`,
+    html: renderEmailLayout({ hotelName, config }, body),
+    hotelName: "DirectLoc",
   });
 }
 
@@ -964,7 +1012,7 @@ ${addressBlock}
   await sendEmail({
     tenantId: data.tenantId ?? null,
     to: guestEmail,
-    subject: `Rappel : votre séjour ${inDays(daysUntil)} — ${hotelName}`,
+    subject: guestSubject.reminder(inDays(daysUntil), hotelName),
     html,
     hotelName,
     replyTo: config?.email,
@@ -1010,7 +1058,7 @@ ${reviewBlock}
   await sendEmail({
     tenantId: data.tenantId ?? null,
     to: guestEmail,
-    subject: `Merci pour votre séjour — ${hotelName}`,
+    subject: guestSubject.thank_you(hotelName),
     html,
     hotelName,
     replyTo: config?.email,
@@ -1031,7 +1079,7 @@ export async function sendInvoiceEmail(
   await sendEmail({
     tenantId: data.tenantId,
     to: guestEmail,
-    subject: `Votre facture ${invoice.number} — ${hotelName}`,
+    subject: guestSubject.invoice(invoice.number, hotelName),
     html: renderEmailLayout({ hotelName, config }, body),
     hotelName,
     replyTo: config?.email,
@@ -1052,7 +1100,7 @@ export async function sendCreditNoteEmail(
   await sendEmail({
     tenantId: data.tenantId,
     to: guestEmail,
-    subject: `Votre avoir ${creditNote.number} — ${hotelName}`,
+    subject: guestSubject.credit_note(creditNote.number, hotelName),
     html: renderEmailLayout({ hotelName, config }, body),
     hotelName,
     replyTo: config?.email,

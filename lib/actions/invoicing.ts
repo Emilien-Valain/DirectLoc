@@ -9,12 +9,9 @@ import { db } from "@/lib/db";
 import { tenants } from "@/db/schema";
 import { companyBillingFields, companyBillingRefine, safeParseFormData, type FormResult } from "@/lib/validation";
 import { VAT_REGIMES, companyBillingColumns, isVatNumber, normalizeVatNumber, parseVatRate } from "@/lib/invoicing";
-import { sendInvoiceEmail } from "@/lib/email";
-import { loadDossierEmailContext } from "@/lib/queries/bookings";
-import { getDossierInvoice, invoiceAttachment, issueInvoice, type InvoiceRow, type IssueRefusal } from "@/lib/invoices";
+import { emailInvoiceToGuest } from "@/lib/invoice-email";
+import { getDossierInvoice, issueInvoice, type IssueRefusal } from "@/lib/invoices";
 import { isUuid } from "@/lib/validation";
-import { bookings } from "@/db/schema";
-import { and, inArray } from "drizzle-orm";
 import { InvoiceLockedError, updateDossierBilling } from "@/lib/dossier-billing";
 import { CREDIT_REASON_MAX, cancelDossierInvoice, issueManualCreditNote, type CreditRefusal } from "@/lib/credit-notes";
 import { parseRefundAmount } from "@/lib/refund-amounts";
@@ -129,26 +126,6 @@ const REFUSALS: Record<IssueRefusal, string> = {
   refunded: "Séjour entièrement remboursé avant l'émission : rien à facturer (montant net 0 €).",
 };
 
-/**
- * Envoie le PDF d'une facture au voyageur (adresse du snapshot, sinon celle du Dossier).
- * `"no-email"` : aucune adresse ; lève si l'envoi échoue (la facture reste émise).
- */
-async function emailInvoiceToGuest(tenantId: string, dossierId: string, invoice: InvoiceRow): Promise<"sent" | "no-email"> {
-  const ids = (
-    await db
-      .select({ id: bookings.id })
-      .from(bookings)
-      .where(and(eq(bookings.dossierId, dossierId), eq(bookings.tenantId, tenantId), inArray(bookings.status, ["confirmed", "completed"])))
-  ).map((r) => r.id);
-  const ctx = await loadDossierEmailContext(ids.length ? ids : (await db.select({ id: bookings.id }).from(bookings).where(eq(bookings.dossierId, dossierId))).map((r) => r.id), tenantId);
-  const to = invoice.snapshot.buyer.email ?? ctx?.emailData.guestEmail;
-  if (!ctx || !to?.trim()) return "no-email";
-  await sendInvoiceEmail(
-    { guestName: invoice.snapshot.buyer.guestName, guestEmail: to, hotelName: ctx.emailData.hotelName, config: ctx.emailData.config, tenantId },
-    await invoiceAttachment(invoice),
-  );
-  return "sent";
-}
 
 /**
  * Fiche Dossier / Réservation : « Émettre maintenant ». Irréversible ; idempotent (une facture existante est conservée).

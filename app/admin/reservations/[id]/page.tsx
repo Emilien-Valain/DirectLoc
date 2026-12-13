@@ -10,6 +10,8 @@ import {
 } from "@/lib/queries/bookings";
 import { confirmBooking, cancelBooking, setBookingPaid } from "@/lib/actions/bookings";
 import { getBookingDossier } from "@/lib/queries/dossiers";
+import { getDossierBounces } from "@/lib/email-bounces";
+import { EmailBounceBanners } from "@/components/admin/EmailBounceBanners";
 import ReservationPdfActions from "@/components/admin/ReservationPdfActions";
 import { ConfirmButton } from "@/components/admin/ConfirmButton";
 import { openCheckoutDeadline } from "@/lib/checkout-window";
@@ -51,7 +53,7 @@ export default async function ReservationDetailPage({
     getBookingDossier(id, tenantId),
   ]);
   if (!reservation) notFound();
-  const extraLines = await getBookingLines(id);
+  const [extraLines, bounces] = await Promise.all([getBookingLines(id), getDossierBounces(tenantId, reservation.dossierId)]);
   // Dossier de plusieurs chambres (ADR-0012) : le paiement en ligne couvre toutes les chambres.
   // Il ne se lit donc pas chambre par chambre : reste à payer et trop-perçu sont sur la fiche du Dossier.
   const group = dossier && dossier.size > 1 ? dossier : null;
@@ -113,6 +115,14 @@ export default async function ReservationDetailPage({
         </h1>
         <StatusBadge status={reservation.status} />
       </div>
+
+      <EmailBounceBanners
+        bounces={bounces}
+        guest={{ name: reservation.guestName, email: reservation.guestEmail, phone: reservation.guestPhone }}
+        dossierId={reservation.dossierId}
+        editHref={reservation.status === "pending" || reservation.status === "confirmed" ? `/admin/reservations/${id}/modifier` : null}
+        withActions={false}
+      />
 
       {group && (
         <Link

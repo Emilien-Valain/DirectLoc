@@ -274,6 +274,13 @@
       "when": 1796568552458,
       "tag": "0038_credit_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797194215493,
+      "tag": "0039_email_bounces",
+      "breakpoints": true
     }
   ]
 }

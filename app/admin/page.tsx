@@ -9,6 +9,8 @@ import { cookies } from "next/headers";
 import { DirectBookingSetup } from "@/components/admin/DirectBookingSetup";
 import { Icon } from "@/components/admin/icons";
 import { dismissIcalNudge } from "@/lib/actions/ical-sources";
+import { getActionableBounces, type DashboardBounce } from "@/lib/email-bounces";
+import { BOUNCE_LABELS } from "@/lib/email-kinds";
 import { confirmBooking } from "@/lib/actions/bookings";
 import {
   Card,
@@ -30,10 +32,11 @@ export default async function AdminDashboard() {
   await completeFinishedStays(tenantId);
   const { today: movements, week, pendingSoon, channels, occupancy, monthRevenue, setup, icalConflicts } =
     await getDashboardData(tenantId);
-  const [networkMonth, networkTotal, network] = await Promise.all([
+  const [networkMonth, networkTotal, network, bounces] = await Promise.all([
     networkCounts(tenantId, startOfMonth(), null),
     networkCounts(tenantId, null, null),
     networkStatus(tenantId),
+    getActionableBounces(tenantId),
   ]);
   const showIcalNudge =
     setup.hasPlanning && !setup.ical && (await cookies()).get("admin-ical-nudge")?.value !== "dismissed";
@@ -64,6 +67,7 @@ export default async function AdminDashboard() {
       />
 
       {icalConflicts.length > 0 && <IcalConflicts items={icalConflicts} />}
+      {bounces.length > 0 && <EmailBounces items={bounces} />}
 
       <NetworkCounter month={networkMonth} total={networkTotal} status={network} />
 
@@ -162,6 +166,52 @@ function IcalConflicts({
             {c.summary ? ` « ${c.summary} »` : ""} ·{" "}
             <Link href={`/admin/reservations/${c.bookingId}`} className="font-semibold underline">
               Voir la réservation
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * Emails au voyageur refusés par sa messagerie (webhook Resend), qui comptent encore : l'hôte doit
+ * le prévenir autrement. Une ligne par email refusé, l'arrivée la plus proche d'abord ; les actions
+ * (renvoyer, marquer comme traité) sont sur la fiche Dossier.
+ */
+function EmailBounces({ items }: { items: DashboardBounce[] }) {
+  const day = (d: Date) => formatDay(d, { day: "numeric", month: "short" });
+  return (
+    <section
+      role="alert"
+      aria-labelledby="email-bounces-title"
+      data-email-bounces
+      className="rounded-[var(--admin-radius)] px-6 py-5"
+      style={{ background: "#FEE2E2", border: "1px solid #FCA5A5" }}
+    >
+      <h2 id="email-bounces-title" className="text-[15px] font-extrabold" style={{ color: "#991B1B", letterSpacing: "-0.3px" }}>
+        Email non délivré · <span className="tabular-nums">{items.length}</span>
+      </h2>
+      <p className="text-[12.5px] mt-0.5 mb-3" style={{ color: "#991B1B" }}>
+        La messagerie de ces voyageurs a refusé un email : ils ne l&apos;ont pas reçu. Prévenez-les directement, puis renvoyez l&apos;email depuis
+        la fiche.
+      </p>
+      <ul className="space-y-1.5">
+        {items.map((b) => (
+          <li key={b.id} data-email-bounce={b.id} className="text-[13px]" style={{ color: "#991B1B" }}>
+            <strong>{b.guestName}</strong> · {day(b.checkIn)} → {day(b.checkOut)} · {BOUNCE_LABELS[b.kind].name} non délivré(e) à {b.guestEmail}{" "}
+            ({b.transient ? "filtre anti-spam" : "adresse invalide"})
+            {b.guestPhone && (
+              <>
+                {" "}·{" "}
+                <a href={`tel:${b.guestPhone.replace(/[^\d+]/g, "")}`} className="underline">
+                  {b.guestPhone}
+                </a>
+              </>
+            )}{" "}
+            ·{" "}
+            <Link href={`/admin/dossiers/${b.dossierId}`} className="font-semibold underline">
+              Voir le dossier
             </Link>
           </li>
         ))}

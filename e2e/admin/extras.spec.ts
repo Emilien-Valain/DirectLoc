@@ -7,6 +7,7 @@ import { Pool } from "pg";
 import { deleteOrphanDossiers } from "../helpers/dossier";
 import { confirmDialog, SAVED_BOOKING_URL } from "../helpers/confirm";
 import { startSmtpSink } from "../helpers/smtp-sink";
+import { mailBody } from "../helpers/mail-body";
 
 /**
  * Spécification : Tests de non-régression > Admin > Extras (options payantes)
@@ -498,10 +499,8 @@ test.describe("Admin — Extras dans le PDF et les emails", () => {
 
       const guestMail = () => sink.mails.find((m) => m.to.includes(`${RUN_ID}@${DOMAIN}`));
       await expect.poll(() => !!guestMail(), { timeout: 10_000 }).toBe(true);
-      // Corps en quoted-printable : on recolle les lignes coupées et on décode les =XX.
-      const body = guestMail()!
-        .raw.replace(/=\r\n/g, "")
-        .replace(/=([0-9A-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+      // Partie HTML (la version texte affiche le libellé brut, sans danger).
+      const body = mailBody(guestMail()!);
       expect(body).toContain(`Breakfast &lt;b&gt;${TAG}&lt;/b&gt;`);
       expect(body).not.toContain(`<b>${TAG}</b>`);
       expect(body).toContain("36,00");
