@@ -10,6 +10,7 @@ import { icalBlocks, icalSources } from "../../db/schema";
 import { startSmtpSink } from "../helpers/smtp-sink";
 import { mailBody, mailSubject } from "../helpers/mail-body";
 import { insertDossier, deleteOrphanDossiers } from "../helpers/dossier";
+import { insertManualBlock, deleteManualBlock } from "../helpers/manual-blocks";
 
 /**
  * Spécification : Tests de non-régression > Admin > Synchronisation iCal
@@ -450,6 +451,116 @@ test.describe("iCal : double réservation détectée", () => {
     await pool2.query("UPDATE bookings SET status = 'cancelled' WHERE id = $1", [bookingId]);
     await page.reload();
     await expect(page.locator("[data-ical-conflicts]")).toHaveCount(0);
+  });
+
+  // Écho 2026-12-13 (Appart Alma) : Airbnb importe notre export et renvoie la réservation directe
+  // en « Airbnb (Not available) ». Ignoré seulement si nos propres fermetures couvrent tout le bloc :
+  // l'hôtelier bloque aussi des dates sur Airbnb pour de vrais voyageurs (même libellé).
+  test("écho Airbnb couvert par nos fermetures : ni email ni bandeau ; blocage Airbnb qui déborde et « Reserved » alertent", async ({ page }) => {
+    const { port } = server.address() as AddressInfo;
+    const NA = "Airbnb (Not available)";
+    feeds.set(
+      "/airbnb-echo.ics",
+      cal([
+        vev("echo-booking", "20360710", "20360712", NA), // = réservation directe
+        vev("echo-merged", "20360719", "20360723", NA), // = réservation + blocage manuel autour
+        vev("overflow", "20360909", "20360913", NA), // déborde : blocage de l'hôtelier sur Airbnb
+        vev("reserved", "20360810", "20360812", "Reserved"), // vraie résa Airbnb
+      ]),
+    );
+    const [s] = await db
+      .insert(icalSources)
+      .values({ tenantId: ctx.tenantId, roomId: ctx.apiRoomId, name: "Airbnb écho (test)", url: `http://localhost:${port}/airbnb-echo.ics` })
+      .returning({ id: icalSources.id });
+    const manualId = await insertManualBlock({
+      tenantId: ctx.tenantId,
+      roomId: ctx.apiRoomId,
+      startDate: new Date("2036-07-19T00:00:00Z"),
+      endDate: new Date("2036-07-23T00:00:00Z"),
+    });
+    try {
+      const echo = await insertBooking("2036-07-10", "2036-07-12", "Client Echo");
+      const merged = await insertBooking("2036-07-20", "2036-07-22", "Client Fusion");
+      const overflow = await insertBooking("2036-09-10", "2036-09-12", "Client Deborde");
+      const reserved = await insertBooking("2036-08-10", "2036-08-12", "Client Reserved");
+      await syncNow(page);
+
+      const blocks = await db.select().from(icalBlocks).where(eq(icalBlocks.sourceId, s.id));
+      const alerted = (uid: string) => blocks.find((b) => b.uid === uid)!.alertedBookingId;
+      expect(blocks).toHaveLength(4); // l'écho ferme toujours les dates
+      expect(alerted("echo-booking")).toBeNull();
+      expect(alerted("echo-merged")).toBeNull();
+      expect(alerted("overflow")).toBe(overflow);
+      expect(alerted("reserved")).toBe(reserved);
+      const mails = () => sink.mails.filter((m) => /Double réservation/.test(mailSubject(m))).map(mailBody);
+      await expect.poll(() => ["Client Deborde", "Client Reserved"].every((g) => mails().some((b) => b.includes(g)))).toBe(true);
+      expect(mails().some((b) => b.includes("Client Echo") || b.includes("Client Fusion"))).toBe(false);
+
+      await page.goto("/admin");
+      const banner = page.locator("[data-ical-conflicts]");
+      await expect(banner.locator(`[data-ical-conflict="${overflow}"]`)).toBeVisible();
+      await expect(banner.locator(`[data-ical-conflict="${reserved}"]`)).toBeVisible();
+      await expect(banner.locator(`[data-ical-conflict="${echo}"]`)).toHaveCount(0);
+      await expect(banner.locator(`[data-ical-conflict="${merged}"]`)).toHaveCount(0);
+
+      // Le blocage manuel retiré, l'écho fusionné n'est plus couvert : il redevient un conflit.
+      await deleteManualBlock(manualId);
+      await page.reload();
+      await expect(banner.locator(`[data-ical-conflict="${merged}"]`)).toBeVisible();
+    } finally {
+      await deleteManualBlock(manualId);
+      await db.delete(icalBlocks).where(eq(icalBlocks.sourceId, s.id));
+      await db.delete(icalSources).where(eq(icalSources.id, s.id));
+    }
+  });
+});
+
+// Boucle d'écho 2026-12-13 : renvoyer à Airbnb ses propres blocs les ferait se tenir l'un l'autre
+// pour toujours (Airbnb republie ce qu'il importe). L'export lu par Airbnb les omet.
+test.describe("iCal : export sans les blocs Airbnb quand Airbnb le lit", () => {
+  test.describe.configure({ mode: "serial" });
+  const sourceIds: string[] = [];
+
+  test.beforeAll(async () => {
+    // Sources inactives : jamais synchronisées, leurs blocs sont posés à la main.
+    // Dates dans l'horizon exporté (24 mois).
+    const add = async (name: string, url: string, start: string, end: string) => {
+      const [src] = await db
+        .insert(icalSources)
+        .values({ tenantId: ctx.tenantId, roomId: ctx.apiRoomId, name, url, active: false })
+        .returning({ id: icalSources.id });
+      sourceIds.push(src.id);
+      await db.insert(icalBlocks).values({
+        tenantId: ctx.tenantId, roomId: ctx.apiRoomId, sourceId: src.id, uid: `${name}-1`, summary: "Airbnb (Not available)",
+        start: new Date(start + "T00:00:00Z"), end: new Date(end + "T00:00:00Z"),
+      });
+    };
+    await add("airbnb-export-test", "https://www.airbnb.fr/calendar/ical/123.ics?s=test", "2028-03-10", "2028-03-12");
+    await add("booking-export-test", "https://ical.booking.com/v1/export?t=test", "2028-04-10", "2028-04-12");
+  });
+  test.afterAll(async () => {
+    for (const id of sourceIds) {
+      await db.delete(icalBlocks).where(eq(icalBlocks.sourceId, id));
+      await db.delete(icalSources).where(eq(icalSources.id, id));
+    }
+  });
+
+  const exportAs = async (page: import("@playwright/test").Page, ua?: string) => {
+    const res = await page.request.get(`/api/ical/${ctx.apiRoomId}.ics`, { headers: ua ? { "user-agent": ua } : {} });
+    expect(res.status()).toBe(200);
+    return res.text();
+  };
+
+  test("lu par Airbnb : sans ses propres blocs ; lu par Booking ou un autre : tout", async ({ page }) => {
+    const airbnb = await exportAs(page, "Airbnb calendar importer v1.0");
+    expect(airbnb).not.toContain("DTSTART;VALUE=DATE:20280310");
+    expect(airbnb).toContain("DTSTART;VALUE=DATE:20280410");
+
+    for (const ua of ["Booking.com (icalendar, Bookings::HTTP, +https://www.booking.com)", "Mozilla/5.0"]) {
+      const ics = await exportAs(page, ua);
+      expect(ics).toContain("DTSTART;VALUE=DATE:20280310");
+      expect(ics).toContain("DTSTART;VALUE=DATE:20280410");
+    }
   });
 });
 

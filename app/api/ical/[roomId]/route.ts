@@ -51,7 +51,14 @@ export async function GET(
   start.setUTCHours(0, 0, 0, 0);
   const end = new Date(start.getTime() + HORIZON_DAYS * 86_400_000);
 
-  const held = await blockedDates(roomId, room.tenantId, { start, end });
+  // Boucle d'écho (2026-12-13) : Airbnb republie ce qu'il importe. Lui renvoyer ses propres
+  // blocs les ferait tenir l'un par l'autre, même après annulation de leur cause (dates fermées
+  // pour toujours). On les retire quand c'est Airbnb qui lit ; les autres lecteurs ont tout.
+  // Si Airbnb change d'User-Agent : retour au comportement d'avant, sans surréservation.
+  const forAirbnb = /airbnb/i.test(request.headers.get("user-agent") ?? "");
+  const held = await blockedDates(roomId, room.tenantId, { start, end }, undefined, undefined, {
+    exceptAirbnb: forAirbnb,
+  });
   const intervals = coalesce(held);
 
   const now = new Date();

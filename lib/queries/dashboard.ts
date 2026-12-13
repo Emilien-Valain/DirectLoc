@@ -1,5 +1,6 @@
 import { missingInvoicingFields } from "@/lib/invoicing";
 import { isDemoSlug } from "@/lib/demo";
+import { withoutAirbnbEchoes } from "@/lib/ical-conflicts";
 import type { TenantConfig } from "@/lib/tenant-context";
 import { and, eq, gt, gte, lt, lte, or, inArray, count, sum, asc, like, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -222,11 +223,16 @@ export async function getSetupProgress(tenantId: string) {
 
 // ─── Tout en un ─────────────────────────────────────────────────────────────
 
-/** Doubles réservations en cours : un bloc iCal à venir chevauche une réservation directe active. */
+/** Doubles réservations en cours : un bloc iCal à venir chevauche une réservation directe active (hors écho Airbnb de nos propres fermetures). */
 export async function getIcalConflicts(tenantId: string) {
   return db
     .select({
       blockId: icalBlocks.id,
+      roomId: icalBlocks.roomId,
+      tenantId: icalBlocks.tenantId,
+      start: icalBlocks.start,
+      end: icalBlocks.end,
+      sourceId: icalBlocks.sourceId,
       bookingId: bookings.id,
       guestName: bookings.guestName,
       checkIn: bookings.checkIn,
@@ -249,7 +255,8 @@ export async function getIcalConflicts(tenantId: string) {
     .innerJoin(rooms, eq(rooms.id, icalBlocks.roomId))
     .innerJoin(icalSources, eq(icalSources.id, icalBlocks.sourceId))
     .where(and(eq(icalBlocks.tenantId, tenantId), gt(icalBlocks.end, new Date())))
-    .orderBy(asc(bookings.checkIn));
+    .orderBy(asc(bookings.checkIn))
+    .then(withoutAirbnbEchoes);
 }
 
 export async function getDashboardData(tenantId: string) {

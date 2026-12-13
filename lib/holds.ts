@@ -1,7 +1,8 @@
-import { and, eq, gt, isNull, lt, ne, or, type Column } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, not, or, type Column } from "drizzle-orm";
 import { db } from "@/lib/db";
 import type { Tx } from "@/lib/booking-intake";
-import { bookings, icalBlocks, manualBlocks } from "@/db/schema";
+import { bookings, icalBlocks, icalSources, manualBlocks } from "@/db/schema";
+import { isAirbnbSource } from "@/lib/airbnb-source";
 import { appliesToRoom } from "@/lib/room-scope";
 
 /**
@@ -54,6 +55,11 @@ function addInterval(
  *     - récurrent hebdo : `startDate` = ancre, `recurrenceUntil` = fin
  *       EXCLUSIVE (NULL = ouvert, borné par la fenêtre), `endDate` ignoré,
  *       `recurrenceDays` = jours de semaine tenus (0 = dimanche).
+ *
+ * `exceptAirbnb` : sans les iCal blocks des sources Airbnb. Ce qu'on renvoie à Airbnb
+ * (sinon il republie ses propres dates et la boucle d'écho les garde fermées pour
+ * toujours), et ce qui reste quand on se demande si un bloc Airbnb n'est que notre écho.
+ * `exceptSourceId` : sans les blocs de cette source (un bloc ne se couvre pas lui-même).
  */
 export async function blockedDates(
   roomId: string,
@@ -62,6 +68,7 @@ export async function blockedDates(
   conn: Tx | typeof db = db,
   /** Réservation en cours de modification : elle ne se bloque pas elle-même. */
   excludeBookingId?: string,
+  opts: { exceptAirbnb?: boolean; exceptSourceId?: string } = {},
 ): Promise<Set<IsoDate>> {
   const overlapsWindow = (start: Column, end: Column) =>
     and(lt(start, window.end), gt(end, window.start));
@@ -82,11 +89,14 @@ export async function blockedDates(
     conn
       .select({ start: icalBlocks.start, end: icalBlocks.end })
       .from(icalBlocks)
+      .innerJoin(icalSources, eq(icalSources.id, icalBlocks.sourceId))
       .where(
         and(
           eq(icalBlocks.roomId, roomId),
           eq(icalBlocks.tenantId, tenantId),
           overlapsWindow(icalBlocks.start, icalBlocks.end),
+          opts.exceptAirbnb ? not(isAirbnbSource()) : undefined,
+          opts.exceptSourceId ? ne(icalBlocks.sourceId, opts.exceptSourceId) : undefined,
         ),
       ),
     // Les blocages récurrents ne se filtrent pas proprement par fenêtre en SQL

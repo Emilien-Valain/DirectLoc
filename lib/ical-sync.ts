@@ -3,6 +3,7 @@ import { captureServer } from "@/lib/analytics";
 import { db } from "@/lib/db";
 import { bookings, icalSources, icalBlocks, rooms, tenants } from "@/db/schema";
 import { isDemoTenant } from "@/lib/demo";
+import { withoutAirbnbEchoes } from "@/lib/ical-conflicts";
 import { sendIcalConflictAlert, sendIcalSyncBrokenAlert } from "@/lib/email";
 import { tenantAdminEmails } from "@/lib/refund-sync";
 import type { TenantConfig } from "@/lib/tenant-context";
@@ -213,11 +214,15 @@ async function tenantMail(tenantId: string) {
 /**
  * Double réservation : un bloc à venir de cette source chevauche une réservation directe
  * (pending/confirmed) de la même chambre. Un email par couple (bloc, réservation), une seule fois.
+ * Un bloc Airbnb qui n'est que l'écho de nos propres fermetures est ignoré (cf. ical-conflicts).
  */
 async function alertConflicts(source: { id: string; tenantId: string; roomId: string; name: string }) {
   const rows = await db
     .select({
       blockId: icalBlocks.id,
+      roomId: icalBlocks.roomId,
+      tenantId: icalBlocks.tenantId,
+      sourceId: icalBlocks.sourceId,
       alertedBookingId: icalBlocks.alertedBookingId,
       summary: icalBlocks.summary,
       start: icalBlocks.start,
@@ -241,7 +246,8 @@ async function alertConflicts(source: { id: string; tenantId: string; roomId: st
     )
     .innerJoin(rooms, eq(rooms.id, icalBlocks.roomId))
     .where(and(eq(icalBlocks.sourceId, source.id), gt(icalBlocks.end, new Date())))
-    .orderBy(asc(bookings.checkIn), asc(bookings.id));
+    .orderBy(asc(bookings.checkIn), asc(bookings.id))
+    .then(withoutAirbnbEchoes);
   // Une seule réservation retenue par bloc (la première) : sinon un bloc sur deux réservations
   // alternerait entre elles et renverrait un email à chaque synchro. Le bandeau les montre toutes.
   const first = new Map<string, (typeof rows)[number]>();
