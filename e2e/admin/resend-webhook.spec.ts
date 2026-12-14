@@ -75,7 +75,7 @@ const bounced = (to: string, extra: { subject?: string; message?: string; type?:
     created_at: new Date().toISOString(),
     data: {
       email_id: `em_${STAMP}`,
-      from: "Hôtel Test via DirectLoc <noreply@send.directloc.app>",
+      from: "Hôtel Test via DirectLoc <reservations@send.directloc.app>",
       to: [to],
       subject: extra.subject ?? "Confirmation de réservation — Hôtel Test",
       bounce: { message: extra.message ?? "550 5.7.1 Suspicion de contenu non sollicite LPN007_510", type: extra.type ?? "Transient", subType: "General" },

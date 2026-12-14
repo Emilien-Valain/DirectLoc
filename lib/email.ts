@@ -16,7 +16,7 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-const fromAddress = process.env.SMTP_FROM ?? "noreply@directloc.app";
+const fromAddress = process.env.SMTP_FROM ?? "reservations@send.directloc.app";
 
 function formatDate(d: Date): string {
   // Dates de séjour stockées en UTC minuit (ADR-0005) : sans timeZone, un serveur à l'ouest de UTC affiche la veille.
@@ -70,9 +70,6 @@ function renderEmailLayout(
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&display=swap');
-  </style>
 </head>
 <body style="margin: 0; padding: 0; background-color: ${secondary}; font-family: 'Cormorant Garamond', Georgia, 'Times New Roman', serif;">
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color: ${secondary};">
