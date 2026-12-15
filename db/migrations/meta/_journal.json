@@ -281,6 +281,13 @@
       "when": 1797194215493,
       "tag": "0039_email_bounces",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797336254260,
+      "tag": "0040_ical_alerted_at",
+      "breakpoints": true
     }
   ]
 }

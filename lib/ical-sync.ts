@@ -5,6 +5,7 @@ import { bookings, icalSources, icalBlocks, rooms, tenants } from "@/db/schema";
 import { isDemoTenant } from "@/lib/demo";
 import { withoutAirbnbEchoes } from "@/lib/ical-conflicts";
 import { sendIcalConflictAlert, sendIcalSyncBrokenAlert } from "@/lib/email";
+import { brokenSince, sourcesToAlert } from "@/lib/ical-alerts";
 import { tenantAdminEmails } from "@/lib/refund-sync";
 import type { TenantConfig } from "@/lib/tenant-context";
 import { lookup } from "node:dns/promises";
@@ -193,7 +194,7 @@ async function syncSource(
 
   await db
     .update(icalSources)
-    .set({ lastSyncAt: new Date(), lastError: null, failureCount: 0 })
+    .set({ lastSyncAt: new Date(), lastError: null, failureCount: 0, alertedAt: null })
     .where(eq(icalSources.id, source.id));
 }
 
@@ -285,27 +286,75 @@ async function alertConflicts(source: { id: string; tenantId: string; roomId: st
   }
 }
 
-/** Au 3e échec d'affilée (exactement), un seul email aux admins : la synchro est en panne. */
-async function recordFailure(source: { id: string; tenantId: string; roomId: string; name: string }, category: string) {
-  const [row] = await db
+/** Échec d'une synchro : compté et catégorisé ; l'email part plus tard (cf. alertBrokenSources). */
+async function recordFailure(source: { id: string }, category: string) {
+  await db
     .update(icalSources)
     .set({ failureCount: sql`${icalSources.failureCount} + 1`, lastError: category })
-    .where(eq(icalSources.id, source.id))
-    .returning({ failureCount: icalSources.failureCount });
-  if (row?.failureCount !== 3) return;
-  const [room] = await db.select({ name: rooms.name }).from(rooms).where(eq(rooms.id, source.roomId)).limit(1);
-  const [admins, mail] = await Promise.all([tenantAdminEmails(source.tenantId), tenantMail(source.tenantId)]);
-  for (const adminEmail of admins) {
-    await sendIcalSyncBrokenAlert({
-      tenantId: source.tenantId,
-      adminEmail,
-      hotelName: mail.hotelName,
-      config: mail.config,
-      sourceName: source.name,
-      roomName: room?.name ?? "Chambre",
-      category,
-      settingsUrl: `${mail.origin}/admin/parametres?tab=calendriers`,
-    });
+    .where(eq(icalSources.id, source.id));
+}
+
+/**
+ * Email « synchro en panne » : sources en échec depuis plus de 2 h, un email par établissement
+ * listant toutes ses sources concernées, au plus un par heure (règles dans lib/ical-alerts).
+ * `now` : horloge injectable pour les tests.
+ */
+export async function alertBrokenSources(tenantId?: string, now = new Date()) {
+  const candidates = await db
+    .select({
+      id: icalSources.id,
+      tenantId: icalSources.tenantId,
+      active: icalSources.active,
+      failureCount: icalSources.failureCount,
+      lastSyncAt: icalSources.lastSyncAt,
+      createdAt: icalSources.createdAt,
+      alertedAt: icalSources.alertedAt,
+    })
+    .from(icalSources)
+    .where(tenantId ? eq(icalSources.tenantId, tenantId) : undefined);
+
+  for (const [tenant, ids] of sourcesToAlert(candidates, now)) {
+    // Réserver avant d'envoyer : deux synchros simultanées n'envoient pas deux fois.
+    const claimed = await db
+      .update(icalSources)
+      .set({ alertedAt: now })
+      .where(and(inArray(icalSources.id, ids), isNull(icalSources.alertedAt)))
+      .returning({ id: icalSources.id });
+    if (claimed.length === 0) continue;
+
+    const rows = await db
+      .select({
+        sourceName: icalSources.name,
+        roomName: rooms.name,
+        category: icalSources.lastError,
+        lastSyncAt: icalSources.lastSyncAt,
+        createdAt: icalSources.createdAt,
+      })
+      .from(icalSources)
+      .innerJoin(rooms, eq(rooms.id, icalSources.roomId))
+      .where(inArray(icalSources.id, claimed.map((c) => c.id)))
+      .orderBy(asc(rooms.name), asc(icalSources.name));
+
+    try {
+      const [admins, mail] = await Promise.all([tenantAdminEmails(tenant), tenantMail(tenant)]);
+      for (const adminEmail of admins) {
+        await sendIcalSyncBrokenAlert({
+          tenantId: tenant,
+          adminEmail,
+          hotelName: mail.hotelName,
+          config: mail.config,
+          sources: rows.map((r) => ({
+            sourceName: r.sourceName,
+            roomName: r.roomName,
+            category: r.category ?? "other",
+            brokenSince: brokenSince(r),
+          })),
+          settingsUrl: `${mail.origin}/admin/parametres?tab=calendriers`,
+        });
+      }
+    } catch (e) {
+      console.error("[iCal sync] Échec de l'alerte synchro en panne:", e);
+    }
   }
 }
 
@@ -359,6 +408,9 @@ export async function syncIcalSources(
       await recordFailure(source, category).catch((e) => console.error("[iCal sync] Échec de l'enregistrement de la panne:", e));
     }
   }
+
+  // Pas dans le parcours de paiement (minAgeMs) : le cron s'en charge, la vente n'attend pas un email.
+  if (!opts.minAgeMs) await alertBrokenSources(tenantId).catch((e) => console.error("[iCal sync] Échec du contrôle des pannes:", e));
 
   console.log(
     `[iCal sync] Terminé: ${results.synced} sources synchronisées, ${results.errors} erreurs`,

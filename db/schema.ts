@@ -660,6 +660,8 @@ export const icalSources = pgTable("ical_sources", {
   // Catégorie du dernier échec (jamais le message brut ni l'URL) ; null après un succès.
   lastError: text("last_error"),
   failureCount: integer("failure_count").notNull().default(0),
+  // Email « synchro en panne » envoyé pour la panne en cours ; null après un succès ou une réactivation.
+  alertedAt: timestamp("alerted_at"),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at").defaultNow(),
 });

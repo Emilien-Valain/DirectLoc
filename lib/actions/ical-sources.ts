@@ -67,7 +67,8 @@ export async function toggleIcalSource(formData: FormData) {
 
   await db
     .update(icalSources)
-    .set({ active })
+    // Réactivée : nouvelle vie, une panne qui dure encore sera signalée au prochain passage du cron.
+    .set(active ? { active, alertedAt: null, failureCount: 0, lastError: null } : { active })
     .where(and(eq(icalSources.id, sourceId), eq(icalSources.tenantId, tenantId)));
 
   revalidatePath("/admin/parametres");

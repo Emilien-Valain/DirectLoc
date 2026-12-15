@@ -876,33 +876,56 @@ export async function sendIcalConflictAlert(data: {
   });
 }
 
-/** Alerte admin : une source iCal échoue 3 fois d'affilée (envoyée une fois, au 3e échec). */
+/**
+ * Alerte admin : des sources iCal ne se synchronisent plus depuis plus de 2 h. Un seul email par
+ * établissement liste toutes les sources concernées (règles d'envoi dans lib/ical-alerts).
+ */
 export async function sendIcalSyncBrokenAlert(data: {
   tenantId: string;
   adminEmail: string;
   hotelName: string;
   config?: TenantConfig;
-  sourceName: string;
-  roomName: string;
-  category: string;
+  sources: { sourceName: string; roomName: string; category: string; brokenSince: Date | null }[];
   settingsUrl: string;
 }) {
-  const { hotelName, config, adminEmail, sourceName, roomName } = data;
+  const { hotelName, config, adminEmail, sources } = data;
+  const since = (d: Date | null) =>
+    d
+      ? d.toLocaleString("fr-FR", { timeZone: "Europe/Paris", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })
+      : "&mdash;";
+  const cell = "padding: 8px 10px; border-bottom: 1px solid #eee; font-size: 14px; vertical-align: top;";
+  const head = "padding: 8px 10px; border-bottom: 2px solid #ddd; font-size: 13px; text-align: left; color: #666;";
+  const rows = sources
+    .map(
+      (s) => `<tr>
+  <td style="${cell}">${escapeHtml(s.roomName)}</td>
+  <td style="${cell}"><strong>${escapeHtml(s.sourceName)}</strong></td>
+  <td style="${cell}">${escapeHtml(icalErrorLabel(s.category))}</td>
+  <td style="${cell} white-space: nowrap;">${since(s.brokenSince)}</td>
+</tr>`,
+    )
+    .join("");
+  const one = sources.length === 1;
   const body = `
 <h2 style="margin: 0 0 16px 0; font-size: 22px; font-weight: 600; color: #b42318;">Synchro iCal en panne</h2>
 <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6;">
-  Le calendrier <strong>${escapeHtml(sourceName)}</strong> de ${escapeHtml(roomName)} n'a pas pu &ecirc;tre lu trois fois de suite :
-  ${escapeHtml(icalErrorLabel(data.category))}
-  Tant que c'est le cas, une nouvelle r&eacute;servation faite sur cette plateforme ne bloque pas votre site.
+  ${one ? "Un calendrier externe ne peut plus &ecirc;tre lu" : `${sources.length} calendriers externes ne peuvent plus &ecirc;tre lus`} depuis plus de 2&nbsp;heures.
+  Tant que c'est le cas, une nouvelle r&eacute;servation faite sur ${one ? "cette plateforme" : "ces plateformes"} ne bloque pas votre site.
 </p>
+<table role="presentation" cellpadding="0" cellspacing="0" style="width: 100%; border-collapse: collapse; margin: 0 0 16px 0;">
+<tr><th style="${head}">Logement</th><th style="${head}">Calendrier</th><th style="${head}">Cause</th><th style="${head}">En panne depuis</th></tr>
+${rows}
+</table>
 <p style="margin: 0 0 16px 0; font-size: 15px; line-height: 1.6;">
   <strong>&Agrave; v&eacute;rifier</strong> : que l'annonce existe toujours, que le lien iCal n'a pas &eacute;t&eacute; r&eacute;g&eacute;n&eacute;r&eacute; (recopiez-le depuis la plateforme), et qu'il s'ouvre bien dans un navigateur.
+  Si la plateforme elle-m&ecirc;me est en panne, la synchro reprendra toute seule.
 </p>
 <p style="margin: 0 0 16px 0; font-size: 15px;"><a href="${escapeHtml(data.settingsUrl)}">Voir les calendriers externes</a></p>`;
+  const what = one ? `${sources[0].sourceName} (${sources[0].roomName})` : `${sources.length} calendriers (${hotelName})`;
   await sendEmail({
     tenantId: data.tenantId,
     to: adminEmail,
-    subject: `Synchro iCal en panne — ${sourceName} (${roomName})`,
+    subject: `Synchro iCal en panne — ${what}`,
     html: renderEmailLayout({ hotelName, config }, body),
     hotelName: `DirectLoc`,
   });

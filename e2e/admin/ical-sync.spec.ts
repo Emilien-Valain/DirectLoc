@@ -262,7 +262,7 @@ const sourceRow = async () => (await db.select().from(icalSources).where(eq(ical
 const resetSource = async () => {
   custom = null;
   body = ICS;
-  await db.update(icalSources).set({ failureCount: 0, lastError: null }).where(eq(icalSources.id, sourceId));
+  await db.update(icalSources).set({ failureCount: 0, lastError: null, alertedAt: null }).where(eq(icalSources.id, sourceId));
 };
 
 test.describe("iCal : flux soudain vide", () => {
@@ -322,38 +322,58 @@ test.describe("iCal : source en panne", () => {
     await sink.stop();
   });
 
-  test("3 échecs d'affilée : un seul email, état d'erreur affiché ; un succès remet tout à zéro", async ({ page }) => {
+  test("échecs courts : aucun email ; en panne depuis plus de 2 h : un seul email groupé ; un succès remet tout à zéro", async ({ page }) => {
     await resetSource();
+    await syncNow(page); // succès : last_sync_at = maintenant
     body = HTML;
-    const broken = () => sink.mails.filter((m) => /Synchro iCal en panne/.test(mailSubject(m)) && /Source HTML \(test\)/.test(mailSubject(m)));
+    const broken = () => sink.mails.filter((m) => /Synchro iCal en panne/.test(mailSubject(m)) && /Source HTML \(test\)/.test(mailBody(m)));
+    // Autres sources du tenant de test qui auraient gardé une alerte : elles ne doivent pas retarder celle-ci (délai d'1 h).
+    await db.update(icalSources).set({ alertedAt: null }).where(eq(icalSources.tenantId, ctx.tenantId));
 
+    // Coupure courte (ex. Airbnb 503 pendant 17 min) : 3 échecs et plus, pas d'email.
     await syncNow(page);
     await syncNow(page);
-    expect((await sourceRow()).failureCount).toBe(2);
-    expect(broken()).toHaveLength(0);
+    await syncNow(page);
+    expect(await sourceRow()).toMatchObject({ failureCount: 3, lastError: "not_ical", alertedAt: null });
 
+    // Dernier succès il y a 2h01 : le passage suivant envoie l'email.
+    await db.update(icalSources).set({ lastSyncAt: new Date(Date.now() - 121 * 60_000) }).where(eq(icalSources.id, sourceId));
     await syncNow(page);
-    expect(await sourceRow()).toMatchObject({ failureCount: 3, lastError: "not_ical" });
     await expect.poll(() => broken().length).toBe(1);
+    expect((await sourceRow()).alertedAt).not.toBeNull();
     const mail = mailBody(broken()[0]);
     expect(mail).toContain("Chambre API Test");
+    expect(mail).toContain("En panne depuis");
+    expect(mail).toContain("ne renvoie pas un calendrier");
     expect(mail).not.toContain("/feed.ics"); // jamais l'URL du flux
 
-    await syncNow(page); // 4e échec : pas de nouvel email
-    expect((await sourceRow()).failureCount).toBe(4);
+    await syncNow(page); // panne qui continue : pas de nouvel email
+    expect((await sourceRow()).failureCount).toBe(5);
 
     await page.goto("/admin/parametres?tab=calendriers");
     const card = page.getByTestId(`ical-source-${sourceId}`);
-    await expect(card.locator("[data-ical-error]")).toContainText("4 fois de suite");
+    await expect(card.locator("[data-ical-error]")).toContainText("5 fois de suite");
     await expect(card.locator("[data-ical-error]")).toContainText("ne renvoie pas un calendrier");
     expect(broken()).toHaveLength(1);
 
     body = ICS;
     await syncNow(page);
-    expect(await sourceRow()).toMatchObject({ failureCount: 0, lastError: null });
+    expect(await sourceRow()).toMatchObject({ failureCount: 0, lastError: null, alertedAt: null });
     await page.reload();
     await expect(page.getByTestId(`ical-source-${sourceId}`)).toBeVisible();
     await expect(page.getByTestId(`ical-source-${sourceId}`).locator("[data-ical-error]")).toHaveCount(0);
+  });
+
+  test("réactiver une source alertée remet l'alerte à zéro", async ({ page }) => {
+    await resetSource();
+    await db
+      .update(icalSources)
+      .set({ active: false, failureCount: 7, lastError: "http_error", alertedAt: new Date() })
+      .where(eq(icalSources.id, sourceId));
+    await page.goto("/admin/parametres?tab=calendriers");
+    await page.getByTestId(`ical-source-${sourceId}`).getByRole("button", { name: "Activer" }).click();
+    await expect.poll(async () => (await sourceRow()).active).toBe(true);
+    expect(await sourceRow()).toMatchObject({ failureCount: 0, lastError: null, alertedAt: null });
   });
 
   test("un flux qui ne répond pas est classé « délai dépassé »", async ({ page }) => {
