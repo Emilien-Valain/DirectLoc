@@ -15,6 +15,7 @@ import { bookings, dossiers, referrals, tenants } from "@/db/schema";
 import { sendNetworkNotice, type NetworkPartner } from "@/lib/email";
 import { tenantAdminEmails } from "@/lib/refund-sync";
 import type { TenantConfig } from "@/lib/tenant-context";
+import { reportError } from "@/lib/error-reporting";
 
 const isConfirmed = async (dossierId: string) =>
   (
@@ -135,5 +136,6 @@ export async function notifyNetworkConfirmation(dossierId: string, tenantId: str
     }
   } catch (e) {
     console.error(`[réseau] Notification du Dossier ${dossierId} en erreur`, e);
+    reportError(e, "reseau.notification");
   }
 }

@@ -6,6 +6,7 @@ import { isDemoTenant } from "@/lib/demo";
 import { connectedAccountParams, getStripe, onboardingLinkParams } from "@/lib/stripe";
 import { db } from "@/lib/db";
 import { tenants } from "@/db/schema";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * POST /api/admin/stripe/connect
@@ -55,6 +56,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ url: accountLink.url });
   } catch (e) {
     console.error("Stripe Connect : création du compte ou du lien d'onboarding impossible:", e);
+    reportError(e, "stripe.connect");
     return NextResponse.json(
       { error: "Stripe n'a pas pu ouvrir la configuration de votre compte. Réessayez dans quelques minutes." },
       { status: 502 },

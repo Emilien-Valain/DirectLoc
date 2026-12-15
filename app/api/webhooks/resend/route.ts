@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { handleBouncedEmail, parseBouncedEvent, verifyResendSignature } from "@/lib/resend-webhook";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * Webhook Resend (événement `email.bounced`) : un email refusé par la messagerie du voyageur
@@ -37,6 +38,7 @@ export async function POST(request: NextRequest) {
   } catch (e) {
     // 500 : Resend rejouera l'événement.
     console.error("[resend] alerte d'email refusé en erreur:", e);
+    reportError(e, "email.alerte_refus");
     return NextResponse.json({ error: "Erreur" }, { status: 500 });
   }
 }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendMonthlyNetworkReports } from "@/lib/network-report";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * GET /api/cron/network-report
@@ -23,6 +24,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(await sendMonthlyNetworkReports());
   } catch (err) {
     console.error("[network-report cron] Erreur:", err);
+    reportError(err, "cron.network_report");
     return NextResponse.json({ error: "Internal error" }, { status: 500 });
   }
 }

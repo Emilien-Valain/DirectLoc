@@ -7,6 +7,7 @@ import { formatInvoiceNumber } from "@/lib/invoice-snapshot";
 import { sendCreditNoteEmail } from "@/lib/email";
 import { loadDossierEmailContext } from "@/lib/queries/bookings";
 import { isUuid } from "@/lib/validation";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * Avoirs (issue Facturation 05, ADR-0014). Un avoir corrige tout ou partie de la facture en vigueur
@@ -153,6 +154,7 @@ export async function emailCreditNote(tenantId: string, creditNote: InvoiceRow):
     return true;
   } catch (e) {
     console.error("[invoice] envoi de l'avoir échoué:", e);
+    reportError(e, "facture.avoir_envoi");
     return false;
   }
 }
@@ -214,6 +216,7 @@ export async function creditRefundSafe(tenantId: string, refundId: string) {
     await creditRefund(tenantId, refundId);
   } catch (e) {
     console.error(`[invoice] avoir du remboursement ${refundId} en erreur:`, e);
+    reportError(e, "facture.avoir_remboursement");
   }
 }
 

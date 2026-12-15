@@ -12,6 +12,7 @@ import { tenantAdminEmails } from "@/lib/refund-sync";
 import { DEMO_TENANT_SLUG } from "@/lib/demo";
 import { startOfMonth } from "@/lib/date-windows";
 import type { TenantConfig } from "@/lib/tenant-context";
+import { reportError } from "@/lib/error-reporting";
 
 /** Fenêtre UTC du mois précédent `now` : [1er minuit, 1er du mois courant minuit[ et son code « YYYY-MM ». */
 export function previousMonthWindow(now: Date = new Date()) {
@@ -52,6 +53,7 @@ export async function sendMonthlyNetworkReports(now: Date = new Date()) {
       }
     } catch (e) {
       console.error(`[network-report] Bilan du tenant ${t.id} en erreur`, e);
+      reportError(e, "reseau.bilan");
       out.errors++;
     }
   }

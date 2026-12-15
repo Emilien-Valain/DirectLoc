@@ -1,0 +1,76 @@
+/* Page d'erreur publique : neutre et chaleureuse, quel que soit le template de l'hôtel. */
+.site-error {
+  --se-ink: #2b2420;
+  --se-muted: #6f6259;
+  --se-accent: #b4532a;
+  --se-paper: #fbf6ef;
+  min-height: 70vh;
+  display: grid;
+  place-items: center;
+  padding: 48px 20px;
+  background:
+    radial-gradient(120% 80% at 10% 0%, #f6e7d6 0%, transparent 55%),
+    radial-gradient(90% 70% at 100% 100%, #efe2d2 0%, transparent 60%),
+    var(--se-paper);
+  color: var(--se-ink);
+  font-family: var(--font-instrument-sans), system-ui, sans-serif;
+}
+.site-error__card {
+  max-width: 460px;
+  text-align: center;
+  animation: site-error-in 0.5s ease-out both;
+}
+.site-error__eyebrow {
+  margin: 0 0 10px;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--se-accent);
+}
+.site-error__title {
+  margin: 0 0 14px;
+  font-family: var(--font-instrument-serif), Georgia, serif;
+  font-size: clamp(32px, 7vw, 46px);
+  font-weight: 400;
+  line-height: 1.05;
+}
+.site-error__text {
+  margin: 0 0 26px;
+  font-size: 16px;
+  line-height: 1.6;
+  color: var(--se-muted);
+}
+.site-error__retry {
+  min-height: 48px;
+  padding: 0 28px;
+  border: none;
+  border-radius: 999px;
+  background: var(--se-ink);
+  color: var(--se-paper);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.site-error__retry:hover { background: var(--se-accent); transform: translateY(-1px); }
+.site-error__retry:focus-visible { outline: 3px solid var(--se-accent); outline-offset: 3px; }
+.site-error__contact {
+  margin-top: 30px;
+  padding-top: 22px;
+  border-top: 1px solid #e4d6c6;
+  display: grid;
+  gap: 8px;
+  font-size: 15px;
+  color: var(--se-muted);
+}
+.site-error__contact p { margin: 0 0 4px; }
+.site-error__contact a {
+  color: var(--se-ink);
+  font-weight: 600;
+  text-decoration-color: var(--se-accent);
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+}
+.site-error__code { margin: 24px 0 0; font-size: 12px; color: var(--se-muted); font-family: var(--font-mono), monospace; }
+@keyframes site-error-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .site-error__card { animation: none; } }

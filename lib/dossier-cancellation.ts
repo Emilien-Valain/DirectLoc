@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { bookings } from "@/db/schema";
 import { sendBookingCancellation, sendPartialCancellation } from "@/lib/email";
 import { loadDossierEmailContext } from "@/lib/queries/bookings";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * Point d'appel UNIQUE des emails client après une annulation par l'hôte (ADR-0012) :
@@ -53,6 +54,7 @@ export async function notifyHostCancellation(
     return true;
   } catch (emailError) {
     console.error("Erreur envoi email annulation:", emailError);
+    reportError(emailError, "email.annulation");
     return false;
   }
 }

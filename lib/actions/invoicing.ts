@@ -16,6 +16,7 @@ import { InvoiceLockedError, updateDossierBilling } from "@/lib/dossier-billing"
 import { CREDIT_REASON_MAX, cancelDossierInvoice, issueManualCreditNote, type CreditRefusal } from "@/lib/credit-notes";
 import { parseRefundAmount } from "@/lib/refund-amounts";
 import { formatCents } from "@/lib/invoice-snapshot";
+import { reportError } from "@/lib/error-reporting";
 
 const invoicingSchema = z.object({
   legalAddress: z
@@ -146,6 +147,7 @@ export async function issueInvoiceNow(dossierId: string, returnBookingId: string
       if ((await emailInvoiceToGuest(tenantId, dossierId, res.invoice)) === "sent") flash = "?facture=envoyee";
     } catch (e) {
       console.error("[invoice] envoi à l'émission échoué:", e);
+      reportError(e, "facture.envoi");
       flash = "?facture=sans-email";
     }
   }
@@ -164,6 +166,7 @@ export async function resendInvoice(dossierId: string): Promise<InvoiceActionRes
       return { error: "Le voyageur n'a pas d'adresse email : téléchargez la facture pour la lui transmettre." };
   } catch (e) {
     console.error("[invoice] renvoi échoué:", e);
+    reportError(e, "facture.renvoi");
     return { error: "L'email n'a pas pu partir. Réessayez dans un instant." };
   }
   return { ok: true };

@@ -10,6 +10,7 @@ import { tenantAdminEmails } from "@/lib/refund-sync";
 import type { TenantConfig } from "@/lib/tenant-context";
 import { lookup } from "node:dns/promises";
 import { BlockList } from "node:net";
+import { reportError } from "@/lib/error-reporting";
 
 // Anti-SSRF : plages internes interdites (les formes IPv4-mappées ::ffff:x sont couvertes par BlockList).
 const privateRanges = new BlockList();
@@ -280,6 +281,7 @@ async function alertConflicts(source: { id: string; tenantId: string; roomId: st
   } catch (e) {
     // L'email est un plus : la synchro (et le bandeau du tableau de bord) ne doivent pas en dépendre.
     console.error("[iCal sync] Échec de l'alerte double réservation:", e);
+    reportError(e, "email.alerte_double_reservation");
   }
   for (const c of conflicts) {
     await db.update(icalBlocks).set({ alertedBookingId: c.bookingId }).where(eq(icalBlocks.id, c.blockId));
@@ -354,6 +356,7 @@ export async function alertBrokenSources(tenantId?: string, now = new Date()) {
       }
     } catch (e) {
       console.error("[iCal sync] Échec de l'alerte synchro en panne:", e);
+      reportError(e, "email.alerte_synchro_panne");
     }
   }
 }
@@ -405,6 +408,8 @@ export async function syncIcalSources(
       const category = icalErrorCategory(err);
       captureServer("ical_sync_failed", { tenant_id: source.tenantId, error_category: category });
       console.error(`[iCal sync] Échec source ${source.id} (${source.name}):`, err);
+      // Pannes attendues (plateforme, lien) : comptées par ical_sync_failed ; seul l'imprévu est un bug.
+      if (category === "other") reportError(err, "ical.synchro_source", { tenantId: source.tenantId });
       await recordFailure(source, category).catch((e) => console.error("[iCal sync] Échec de l'enregistrement de la panne:", e));
     }
   }
@@ -430,5 +435,6 @@ export async function syncBeforeSale(tenantId: string, roomIds: string[]) {
     await Promise.all(roomIds.map((roomId) => syncIcalSources(tenantId, { roomId, timeoutMs: 5000, minAgeMs: 60_000 })));
   } catch (e) {
     console.error("[iCal sync] Synchro avant paiement impossible:", e);
+    reportError(e, "ical.synchro_avant_paiement");
   }
 }

@@ -16,6 +16,7 @@ import { emailInvoiceToGuest } from "@/lib/invoice-email";
 import { emailCreditNote } from "@/lib/credit-notes";
 import { notifyGuestRefund } from "@/lib/refunds";
 import { bounceIsActionable, documentNumberOf, isBounceKind, type BounceKind } from "@/lib/email-kinds";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * Emails refusés par la messagerie du voyageur (table `email_bounces`) : enregistrement par le
@@ -296,6 +297,7 @@ async function sendSafely(tenantId: string, dossierId: string, kind: BounceKind,
     return await sendKind(tenantId, dossierId, kind, subject, now);
   } catch (e) {
     console.error(`[email-bounces] renvoi ${kind} échoué:`, e);
+    reportError(e, "email.renvoi");
     return { error: SEND_FAILED };
   }
 }

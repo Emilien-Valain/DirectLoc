@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { registerSearchConsoleSites } from "@/lib/google-search-console";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * GET /api/cron/search-console
@@ -21,6 +22,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ sites: await registerSearchConsoleSites() });
   } catch (err) {
     console.error("[search-console cron]", err);
+    reportError(err, "cron.search_console");
     return NextResponse.json({ error: (err as Error).message }, { status: 500 });
   }
 }

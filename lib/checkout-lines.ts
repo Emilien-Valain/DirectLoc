@@ -8,6 +8,7 @@ import { amountBucket, browserDistinctId, captureServer } from "@/lib/analytics"
 import { getStripe } from "@/lib/stripe";
 import { isDemoTenant } from "@/lib/demo";
 import type { StayLine } from "@/lib/extras";
+import { reportError } from "@/lib/error-reporting";
 
 type LineItem = Stripe.Checkout.SessionCreateParams.LineItem;
 
@@ -100,6 +101,7 @@ export async function openCheckoutOrRollback(
   } catch (e) {
     await rollback();
     console.error("Création de la session Stripe impossible:", e);
+    reportError(e, "stripe.checkout");
     return { error: ONLINE_PAYMENT_UNAVAILABLE };
   }
 }

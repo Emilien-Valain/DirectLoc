@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resetDemoTenant } from "@/lib/demo-seed";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * GET /api/cron/demo-reset
@@ -27,6 +28,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(await resetDemoTenant());
   } catch (err) {
     console.error("[demo-reset cron] Erreur:", err);
+    reportError(err, "cron.demo_reset");
     return NextResponse.json({ error: "Reset failed" }, { status: 500 });
   }
 }

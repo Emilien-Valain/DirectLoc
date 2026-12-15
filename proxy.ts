@@ -165,6 +165,12 @@ export async function proxy(request: NextRequest) {
     if (pathname.startsWith("/api/webhooks/") || pathname === "/api/health" || pathname === "/robots.txt" || pathname === "/sitemap.xml" || pathname === "/indexnow.txt") {
       return NextResponse.next();
     }
+    // Erreurs navigateur de la vitrine : sans tenant, et un x-tenant-id envoyé par le client est retiré.
+    if (pathname === "/api/client-error") {
+      const stripped = new Headers(request.headers);
+      stripped.delete("x-tenant-id");
+      return NextResponse.next({ request: { headers: stripped } });
+    }
     if (pathname.startsWith("/admin") || pathname.startsWith("/api/")) {
       return new NextResponse("Not Found", { status: 404 });
     }

@@ -12,6 +12,7 @@ import { isDemoTenant } from "@/lib/demo";
 import { formatEuros } from "@/lib/utils";
 import { hasOpenDispute, refundStatusFromStripe, type RefundStatus } from "@/lib/refunds";
 import { cents } from "@/lib/refund-amounts";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * Ce que l'hôte fait sur un Dossier entier depuis sa fiche (ADR-0012) : annuler une chambre
@@ -356,6 +357,7 @@ function assertWithinCap(amountCents: number, refundable: number) {
 function stripeRefundError(e: unknown): DossierActionError {
   const err = e as { type?: string; message?: string };
   console.error("Remboursement Stripe impossible:", e);
+  reportError(e, "stripe.remboursement");
   if (err?.type === "StripeConnectionError" || err?.type === "StripeAPIError" || !err?.type) {
     return new DossierActionError("Stripe est injoignable pour le moment : rien n'a été remboursé. Réessayez dans un instant.");
   }

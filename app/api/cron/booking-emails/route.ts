@@ -7,6 +7,7 @@ import { cancelOrphanPending, completeFinishedStays, loadDossierEmailContext } f
 import { MAX_REMINDER_DAYS, reminderDays, reminderDue } from "@/lib/email-template";
 import { invoiceAttachment, issueInvoice } from "@/lib/invoices";
 import { todayStart } from "@/lib/date-windows";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * GET /api/cron/booking-emails
@@ -44,6 +45,7 @@ export async function GET(request: NextRequest) {
     results.completed = await completeFinishedStays();
   } catch (err) {
     console.error("[booking-emails] Erreur clôture des séjours:", err);
+    reportError(err, "cron.cloture_sejours");
     results.errors++;
   }
 
@@ -51,6 +53,7 @@ export async function GET(request: NextRequest) {
     results.orphansCancelled = await cancelOrphanPending();
   } catch (err) {
     console.error("[booking-emails] Erreur libération des pending orphelins:", err);
+    reportError(err, "cron.pending_orphelins");
     results.errors++;
   }
 
@@ -101,11 +104,13 @@ export async function GET(request: NextRequest) {
         results.reminders++;
       } catch (err) {
         console.error(`[booking-emails] Erreur rappel dossier ${d.dossierId}:`, err);
+        reportError(err, "cron.rappel");
         results.errors++;
       }
     }
   } catch (err) {
     console.error("[booking-emails] Erreur requête rappels:", err);
+    reportError(err, "cron.rappels");
     results.errors++;
   }
 
@@ -143,6 +148,7 @@ export async function GET(request: NextRequest) {
           }
         } catch (err) {
           console.error(`[booking-emails] Erreur facture dossier ${d.dossierId}:`, err);
+          reportError(err, "cron.facture");
           results.errors++;
         }
         if (!ctx.emailData.guestEmail?.trim()) continue; // pas d'adresse : émission seule
@@ -156,11 +162,13 @@ export async function GET(request: NextRequest) {
         results.thankYous++;
       } catch (err) {
         console.error(`[booking-emails] Erreur remerciement dossier ${d.dossierId}:`, err);
+        reportError(err, "cron.remerciement");
         results.errors++;
       }
     }
   } catch (err) {
     console.error("[booking-emails] Erreur requête remerciements:", err);
+    reportError(err, "cron.remerciements");
     results.errors++;
   }
 

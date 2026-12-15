@@ -15,6 +15,7 @@ import {
   nextDisputeStatus,
   type Evidence,
 } from "@/lib/dispute-evidence";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * Litiges (chargebacks) d'un paiement en ligne (PRD « Remboursements et litiges », issue 04).
@@ -137,6 +138,7 @@ async function stripeFor(tenantId: string, paymentId: string) {
 function stripeDisputeError(e: unknown): DisputeActionError {
   const err = e as { type?: string; message?: string };
   console.error("Litige Stripe :", e);
+  reportError(e, "stripe.litige");
   if (err?.type === "StripeConnectionError" || err?.type === "StripeAPIError" || !err?.type) {
     return new DisputeActionError("Stripe est injoignable pour le moment : rien n'a été envoyé. Réessayez dans un instant.");
   }

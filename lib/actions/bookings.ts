@@ -48,6 +48,7 @@ import { parseRefundAmount } from "@/lib/refund-amounts";
 import { notifyGuestRefund } from "@/lib/refunds";
 import { resolveVoisinId } from "@/lib/network";
 import { notifyNetworkConfirmation } from "@/lib/network-notify";
+import { reportError } from "@/lib/error-reporting";
 
 async function requireTenantId() {
   const { tenantId } = await requireSession();
@@ -177,6 +178,7 @@ async function refundAfterCancel(
     return `&rembourse=${(await notifyGuestRefund(tenantId, dossierId, r.amount)) ? "1" : "sans-email"}`;
   } catch (e) {
     console.error("Remboursement après annulation impossible:", e);
+    reportError(e, "stripe.remboursement_annulation");
     return "&rembourse=echec";
   }
 }
@@ -253,6 +255,7 @@ async function notifyDossierModified(tenantId: string, dossierId: string): Promi
     return "1";
   } catch (emailError) {
     console.error("Erreur envoi email modification du Dossier:", emailError);
+    reportError(emailError, "email.modification_dossier");
     return "sans-email";
   }
 }
@@ -931,6 +934,7 @@ export async function updateBookingManual(
       }
     } catch (emailError) {
       console.error("Erreur envoi email modification:", emailError);
+      reportError(emailError, "email.modification");
     }
   }
   redirect(`/admin/reservations/${id}?modifiee=${outcome}`);

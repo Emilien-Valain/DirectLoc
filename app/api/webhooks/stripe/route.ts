@@ -19,6 +19,7 @@ import { DISPUTE_EVENT_TYPES, handleDisputeEvent } from "@/lib/dispute-sync";
 import { isUuid } from "@/lib/validation";
 import { notifyNetworkConfirmation } from "@/lib/network-notify";
 import { loadDossierEmailContext, loadEmailContext } from "@/lib/queries/bookings";
+import { reportError } from "@/lib/error-reporting";
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
@@ -57,6 +58,7 @@ export async function POST(request: NextRequest) {
       if ((await handleRefundEvent(event)) === "retry") return NextResponse.json({ error: "Réessayez" }, { status: 503 });
     } catch (e) {
       console.error(`[stripe] Événement ${event.id} : synchro du remboursement en erreur`, e);
+      reportError(e, "stripe.webhook_remboursement");
       return NextResponse.json({ error: "Erreur" }, { status: 500 });
     }
     return NextResponse.json({ received: true });
@@ -67,6 +69,7 @@ export async function POST(request: NextRequest) {
     } catch (e) {
       // 500 : Stripe rejouera (base indisponible…) ; l'upsert et l'alerte unique rendent le rejeu sûr.
       console.error(`[stripe] Événement ${event.id} : synchro du litige en erreur`, e);
+      reportError(e, "stripe.webhook_litige");
       return NextResponse.json({ error: "Erreur" }, { status: 500 });
     }
     return NextResponse.json({ received: true });
@@ -145,6 +148,7 @@ export async function POST(request: NextRequest) {
         }
       } catch (emailError) {
         console.error("Erreur envoi email après paiement:", emailError);
+        reportError(emailError, "email.confirmation_paiement");
       }
       // Réseau des Voisins : Voisin + envoyeur (Dossier attribué), contacts d'un groupe partagé.
       // Une seule fois (marqueur réservé) ; une re-livraison n'arrive jamais ici (rien de neuf).
@@ -175,6 +179,7 @@ export async function POST(request: NextRequest) {
         }
       } catch (emailError) {
         console.error("Erreur envoi email annulation:", emailError);
+        reportError(emailError, "email.annulation_webhook");
       }
 
       break;
@@ -235,6 +240,7 @@ async function alertPaidAfterCancellation(dossierId: string, tenantId: string, s
     }
   } catch (emailError) {
     console.error("Erreur envoi alerte paiement après annulation:", emailError);
+    reportError(emailError, "email.alerte_paiement_apres_annulation");
   }
 }
 
@@ -271,5 +277,6 @@ async function alertPartialRefund(
     }
   } catch (emailError) {
     console.error("Erreur envoi alerte remboursement partiel:", emailError);
+    reportError(emailError, "email.alerte_remboursement_partiel");
   }
 }

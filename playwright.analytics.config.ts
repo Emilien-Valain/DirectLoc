@@ -20,6 +20,6 @@ export default defineConfig({
   ],
   webServer: {
     ...webServer,
-    env: { ...webServer.env, POSTHOG_KEY: "phc_test", POSTHOG_HOST: "http://localhost:3998" },
+    env: { ...webServer.env, POSTHOG_KEY: "phc_test", POSTHOG_HOST: "http://localhost:3998", ERROR_TRACKING: "1", E2E_TEST_ROUTES: "1" },
   },
 });

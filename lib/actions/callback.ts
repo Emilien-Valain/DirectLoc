@@ -6,6 +6,7 @@ import { sendCallbackRequest } from "@/lib/email";
 import { checkRateLimit, clientRateKey } from "@/lib/rate-limit";
 import { safeParseFormData } from "@/lib/validation";
 import { browserDistinctId, captureServer, partnerCode } from "@/lib/analytics";
+import { reportError } from "@/lib/error-reporting";
 
 export type CallbackState = { ok?: boolean; error?: string; fieldErrors?: Record<string, string> } | undefined;
 
@@ -40,6 +41,7 @@ export async function requestCallback(_prev: CallbackState, formData: FormData):
     await sendCallbackRequest(parsed.data);
   } catch (e) {
     console.error("[callback] envoi impossible", e);
+    reportError(e, "email.rappel_vitrine");
     return { error: "La demande n'a pas pu partir. Réessayez dans un instant." };
   }
   captureServer("callback_requested", { surface: "vitrine", tenant_id: null, partner_code: parsed.data.ref, source_page: parsed.data.page }, await browserDistinctId());

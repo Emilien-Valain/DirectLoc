@@ -8,6 +8,7 @@ import { sendRefundFailedAlert } from "@/lib/email";
 import { loadEmailContext } from "@/lib/queries/bookings";
 import { notifyGuestRefund, refundStatusFromStripe, type RefundStatus } from "@/lib/refunds";
 import { getStripe, stripeModeAllowed } from "@/lib/stripe";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * Synchro des remboursements par webhook (issue 03) : `charge.refunded`, `refund.created`,
@@ -99,6 +100,7 @@ export async function handleRefundEvent(event: Stripe.Event): Promise<RefundSync
         list = res.data;
       } catch (e) {
         console.error(`[stripe] Événement ${event.id} : liste des remboursements illisible`, e);
+        reportError(e, "stripe.remboursement_sync");
         return "retry";
       }
     }
@@ -203,5 +205,6 @@ async function alertRefundFailed(tenantId: string, dossierId: string, amount: st
     }
   } catch (e) {
     console.error("Erreur envoi alerte remboursement échoué:", e);
+    reportError(e, "email.alerte_remboursement");
   }
 }

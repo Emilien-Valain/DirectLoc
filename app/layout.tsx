@@ -17,6 +17,7 @@ import {
   Source_Serif_4,
 } from "next/font/google";
 import "./globals.css";
+import ErrorBeacon from "@/components/ErrorBeacon";
 
 // Police "body" globale.
 const body = Figtree({
@@ -87,7 +88,10 @@ export default function RootLayout({
       lang="fr"
       className={`${body.variable} ${mono.variable} ${jakarta.variable} ${antonio.variable} ${atkinson.variable} ${epilogue.variable} ${literata.variable} ${leagueGothic.variable} ${franklin.variable} ${hanken.variable} ${instrumentSerif.variable} ${instrumentSans.variable} ${sourceSerif.variable} ${publicSans.variable} ${anton.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <ErrorBeacon />
+        {children}
+      </body>
     </html>
   );
 }

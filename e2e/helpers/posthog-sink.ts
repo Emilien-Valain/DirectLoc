@@ -14,7 +14,10 @@ export async function startPosthogSink(port = 3998) {
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       try {
-        events.push(JSON.parse(body));
+        const parsed = JSON.parse(body);
+        // posthog-node (error tracking) envoie par lots : { api_key, batch: [...] }.
+        if (Array.isArray(parsed.batch)) events.push(...parsed.batch);
+        else events.push(parsed);
       } catch {}
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end('{"status":"Ok"}');

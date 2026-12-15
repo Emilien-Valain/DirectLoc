@@ -6,6 +6,7 @@ import { disputeIsOpen } from "@/lib/dispute-evidence";
 import { sendRefundNotice } from "@/lib/email";
 import { loadEmailContext } from "@/lib/queries/bookings";
 import { cents } from "@/lib/refund-amounts";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * Remboursements d'un paiement en ligne (PRD « Remboursements et litiges », issue 02).
@@ -69,6 +70,7 @@ export async function notifyGuestRefund(tenantId: string, dossierId: string, amo
     return true;
   } catch (e) {
     console.error("Erreur envoi email remboursement:", e);
+    reportError(e, "email.remboursement");
     return false;
   }
 }

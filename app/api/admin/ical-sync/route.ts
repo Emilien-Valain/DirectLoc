@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireSession } from "@/lib/session";
 import { syncIcalSources } from "@/lib/ical-sync";
 import { isDemoTenant } from "@/lib/demo";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * POST /api/admin/ical-sync
@@ -19,6 +20,7 @@ export async function POST() {
     return NextResponse.json(results);
   } catch (err) {
     console.error("[iCal manual sync] Erreur:", err);
+    reportError(err, "ical.synchro_manuelle");
     return NextResponse.json({ error: "Sync failed" }, { status: 500 });
   }
 }

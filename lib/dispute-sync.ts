@@ -7,6 +7,7 @@ import { creditLostDispute } from "@/lib/credit-notes";
 import { loadEmailContext } from "@/lib/queries/bookings";
 import { idOf, resolveEventPayment, tenantAdminEmails } from "@/lib/refund-sync";
 import { disputeIsFinal, disputeIsOpen, disputeReasonFr, nextDisputeStatus } from "@/lib/dispute-evidence";
+import { reportError } from "@/lib/error-reporting";
 
 /**
  * Synchro des litiges par webhook (issue 04) : `charge.dispute.created|updated|closed`.
@@ -118,5 +119,6 @@ async function alertDispute(tenantId: string, dossierId: string, amount: string,
     }
   } catch (e) {
     console.error("Erreur envoi alerte litige:", e);
+    reportError(e, "email.alerte_litige");
   }
 }
