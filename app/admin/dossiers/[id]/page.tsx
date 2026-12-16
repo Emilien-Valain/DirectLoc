@@ -31,6 +31,8 @@ import { CancelRefundFields, RefundButton } from "@/components/admin/RefundForms
 import { ResendConfirmationButton } from "@/components/admin/ResendConfirmationButton";
 import { EmailBounceBanners } from "@/components/admin/EmailBounceBanners";
 import { getDossierBounces } from "@/lib/email-bounces";
+import { paymentLinkPanel } from "@/lib/payment-link";
+import { PaymentLinkPanel } from "@/components/admin/PaymentLinkPanel";
 
 export const metadata = { title: "Dossier" };
 
@@ -77,6 +79,7 @@ export default async function DossierPage({
     litige?: string;
     facturation?: string;
     facture?: string;
+    lien?: string;
   }>;
 }) {
   const { id } = await params;
@@ -87,11 +90,12 @@ export default async function DossierPage({
   if (!found || found.bookings.length === 0) notFound();
   const { dossier, bookings, payment } = found;
 
-  const [refundRows, disputeRows, demo, bounces] = await Promise.all([
+  const [refundRows, disputeRows, demo, bounces, linkPanel] = await Promise.all([
     getDossierRefunds(tenantId, id),
     getDossierDisputes(tenantId, id),
     isDemoTenant(tenantId),
     getDossierBounces(tenantId, id),
+    paymentLinkPanel(tenantId, id),
   ]);
   // « Corriger l'email » d'un refus permanent : une réservation encore active du Dossier (tout le Dossier suit).
   const firstActive = bookings.find((b) => b.status === "pending" || b.status === "confirmed");
@@ -211,6 +215,20 @@ export default async function DossierPage({
         {query.enregistre && (
           <StatusBanner variant="success">
             Dossier enregistré : {bookings.length} chambres. Ces nuits ne sont plus proposées sur votre site.
+          </StatusBanner>
+        )}
+        {query.lien === "envoye" && (
+          <StatusBanner variant="success">
+            <span data-payment-link-flash>Lien de paiement envoyé à {dossier.guestEmail}. La réservation est confirmée ; le paiement apparaîtra ici.</span>
+          </StatusBanner>
+        )}
+        {(query.lien === "sans-email" || query.lien === "refuse") && (
+          <StatusBanner variant="warning">
+            <span data-payment-link-flash>
+              {query.lien === "sans-email"
+                ? "Le lien de paiement n'a pas pu partir par email : copiez-le ci-dessous et envoyez-le autrement."
+                : "Le lien de paiement n'a pas été envoyé : le paiement en ligne n'est pas disponible pour ce Dossier."}
+            </span>
           </StatusBanner>
         )}
         {query["chambre-annulee"] === "1" && (
@@ -568,6 +586,7 @@ export default async function DossierPage({
             )
           }
         />
+        {linkPanel && <PaymentLinkPanel dossierId={dossier.id} surface="dossier" {...linkPanel} />}
         {money.paidOnline > 0 && (
           <div className="flex items-center justify-end gap-2 flex-wrap px-4 sm:px-5 py-1.5" data-refund-actions>
             {canRefund || dispute ? (

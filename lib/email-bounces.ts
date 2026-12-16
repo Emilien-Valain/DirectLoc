@@ -15,6 +15,7 @@ import { getDossierInvoice, invoiceAttachment } from "@/lib/invoices";
 import { emailInvoiceToGuest } from "@/lib/invoice-email";
 import { emailCreditNote } from "@/lib/credit-notes";
 import { notifyGuestRefund } from "@/lib/refunds";
+import { sharePaymentLink } from "@/lib/payment-link";
 import { bounceIsActionable, documentNumberOf, isBounceKind, type BounceKind } from "@/lib/email-kinds";
 import { reportError } from "@/lib/error-reporting";
 
@@ -236,6 +237,13 @@ async function sendKind(tenantId: string, dossierId: string, kind: BounceKind, s
         .limit(1);
       if (!last || last.status === "failed") return { error: "Aucun remboursement effectué pour ce Dossier." };
       if (!(await notifyGuestRefund(tenantId, dossierId, Number(last.amount)))) return { error: SEND_FAILED };
+      return { ok: true, email: await guestEmailOf(tenantId, dossierId) };
+    }
+    case "payment_link": {
+      // Lien refabriqué depuis l'état actuel : refusé s'il n'y a plus rien à payer en ligne.
+      const res = await sharePaymentLink(tenantId, dossierId, { email: true, surface: "dossier" });
+      if ("error" in res) return { error: res.error };
+      if (!res.emailed) return { error: SEND_FAILED };
       return { ok: true, email: await guestEmailOf(tenantId, dossierId) };
     }
     case "reminder": {

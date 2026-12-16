@@ -15,6 +15,7 @@ test.describe("Reconnaissance du type d'email refusé", () => {
     thank_you: guestSubject.thank_you(HOTEL),
     invoice: guestSubject.invoice("F-2026-0001", HOTEL),
     credit_note: guestSubject.credit_note("A-2026-0002", HOTEL),
+    payment_link: guestSubject.payment_link(HOTEL),
   };
 
   test("chaque objet d'email voyageur est reconnu comme son type (aucun oublié)", () => {

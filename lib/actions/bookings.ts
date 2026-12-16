@@ -48,6 +48,7 @@ import { parseRefundAmount } from "@/lib/refund-amounts";
 import { notifyGuestRefund } from "@/lib/refunds";
 import { resolveVoisinId } from "@/lib/network";
 import { notifyNetworkConfirmation } from "@/lib/network-notify";
+import { sharePaymentLink } from "@/lib/payment-link";
 import { reportError } from "@/lib/error-reporting";
 
 async function requireTenantId() {
@@ -586,9 +587,21 @@ export async function createBookingManual(
   }
 
   await notifyNetworkConfirmation(dossierId, tenantId);
+  const link = await paymentLinkOnCreate(formData, tenantId, dossierId);
   revalidatePath("/admin/reservations");
   revalidatePath("/admin/calendrier");
-  redirect(`/admin/reservations/${bookingId}?enregistree=1`);
+  redirect(`/admin/reservations/${bookingId}?enregistree=1${link}`);
+}
+
+/**
+ * « Paiement : En ligne » à la saisie : le Lien de paiement part par email une fois le Dossier
+ * enregistré. Rend le paramètre du bandeau (`&lien=envoye|sans-email|refuse`), "" pour « Sur place ».
+ * La réservation est enregistrée quoi qu'il arrive : un lien refusé (Stripe non connecté) se dit.
+ */
+async function paymentLinkOnCreate(formData: FormData, tenantId: string, dossierId: string): Promise<string> {
+  if (formData.get("payment") !== "online") return "";
+  const res = await sharePaymentLink(tenantId, dossierId, { email: true, surface: "create" });
+  return `&lien=${"error" in res ? "refuse" : res.emailed ? "envoye" : "sans-email"}`;
 }
 
 /**
@@ -720,9 +733,10 @@ async function createDossierManual(
   }
 
   await notifyNetworkConfirmation(dossierId, tenantId);
+  const link = await paymentLinkOnCreate(formData, tenantId, dossierId);
   revalidatePath("/admin/reservations");
   revalidatePath("/admin/calendrier");
-  redirect(`/admin/dossiers/${dossierId}?enregistre=1`);
+  redirect(`/admin/dossiers/${dossierId}?enregistre=1${link}`);
 }
 
 /**

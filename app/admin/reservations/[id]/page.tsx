@@ -11,6 +11,8 @@ import {
 import { confirmBooking, cancelBooking, setBookingPaid } from "@/lib/actions/bookings";
 import { getBookingDossier } from "@/lib/queries/dossiers";
 import { getDossierBounces } from "@/lib/email-bounces";
+import { paymentLinkPanel } from "@/lib/payment-link";
+import { PaymentLinkPanel } from "@/components/admin/PaymentLinkPanel";
 import { EmailBounceBanners } from "@/components/admin/EmailBounceBanners";
 import ReservationPdfActions from "@/components/admin/ReservationPdfActions";
 import { ConfirmButton } from "@/components/admin/ConfirmButton";
@@ -41,10 +43,10 @@ export default async function ReservationDetailPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ enregistree?: string; annulee?: string; modifiee?: string; rembourse?: string; facturation?: string; facture?: string }>;
+  searchParams: Promise<{ enregistree?: string; annulee?: string; modifiee?: string; rembourse?: string; facturation?: string; facture?: string; lien?: string }>;
 }) {
   const { id } = await params;
-  const { enregistree, annulee, modifiee, rembourse, facturation, facture } = await searchParams;
+  const { enregistree, annulee, modifiee, rembourse, facturation, facture, lien } = await searchParams;
   const { tenantId } = await requireSession();
   await completeFinishedStays(tenantId);
   const [reservation, payment, dossier] = await Promise.all([
@@ -53,11 +55,17 @@ export default async function ReservationDetailPage({
     getBookingDossier(id, tenantId),
   ]);
   if (!reservation) notFound();
-  const [extraLines, bounces] = await Promise.all([getBookingLines(id), getDossierBounces(tenantId, reservation.dossierId)]);
+  const [extraLines, bounces, dossierLinkPanel] = await Promise.all([
+    getBookingLines(id),
+    getDossierBounces(tenantId, reservation.dossierId),
+    paymentLinkPanel(tenantId, reservation.dossierId),
+  ]);
   // Dossier de plusieurs chambres (ADR-0012) : le paiement en ligne couvre toutes les chambres.
   // Il ne se lit donc pas chambre par chambre : reste à payer et trop-perçu sont sur la fiche du Dossier.
   const group = dossier && dossier.size > 1 ? dossier : null;
   const dossierHref = group ? `/admin/dossiers/${group.id}` : "";
+  // Lien de paiement : sur la fiche du Dossier quand il a plusieurs chambres.
+  const linkPanel = group ? null : dossierLinkPanel;
   // Remboursements du paiement en ligne (PRD Remboursements) : encaissé net = payé − remboursé.
   // Remboursable depuis l'app seulement avec la référence Stripe (payment_intent) du paiement.
   const onlinePaid = payment?.status === "paid";
@@ -83,9 +91,9 @@ export default async function ReservationDetailPage({
   const paidAfterCancel = reservation.status === "cancelled" && payment?.status === "paid" && !group && netPaid > 0;
   const paymentInfo = paidAfterCancel
     ? { label: "Payé, à rembourser", tone: "cancelled" }
-    : payment
+    : payment && !(reservation.source === "manual" && payment.status !== "paid")
       ? PAYMENT_LABEL[payment.status]
-      : undefined;
+      : undefined; // Saisie manuelle : un Lien de paiement non abouti n'empêche pas « Marquer réglé ».
 
   // Session Stripe encore ouverte : le webhook `expired` tranchera seul, l'hôte n'a rien à faire.
   const checkoutDeadline = openCheckoutDeadline(payment);
@@ -166,6 +174,20 @@ export default async function ReservationDetailPage({
         {enregistree && (
           <StatusBanner variant="success">
             Réservation enregistrée. Ces nuits ne sont plus proposées sur votre site.
+          </StatusBanner>
+        )}
+        {lien === "envoye" && (
+          <StatusBanner variant="success">
+            <span data-payment-link-flash>Lien de paiement envoyé à {reservation.guestEmail}. La réservation est confirmée ; le paiement apparaîtra ici.</span>
+          </StatusBanner>
+        )}
+        {(lien === "sans-email" || lien === "refuse") && (
+          <StatusBanner variant="warning">
+            <span data-payment-link-flash>
+              {lien === "sans-email"
+                ? "Le lien de paiement n'a pas pu partir par email : copiez-le ci-dessous et envoyez-le autrement."
+                : "Le lien de paiement n'a pas été envoyé : le paiement en ligne n'est pas disponible pour ce Dossier."}
+            </span>
           </StatusBanner>
         )}
         {annulee === "1" && (
@@ -476,6 +498,7 @@ export default async function ReservationDetailPage({
               )
             }
           />
+          {linkPanel && <PaymentLinkPanel dossierId={reservation.dossierId} surface="booking" {...linkPanel} />}
           {onlinePaid && !group && (
             <div className="flex items-center justify-end gap-2 flex-wrap px-4 sm:px-5 py-1.5" data-refund-actions>
               {refundable > 0 || dispute ? (

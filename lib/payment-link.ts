@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import type Stripe from "stripe";
 import { db } from "@/lib/db";
 import { bookings, dossiers, payments, rooms, tenants } from "@/db/schema";
@@ -10,6 +10,10 @@ import { getStripe } from "@/lib/stripe";
 import { isDemoTenant } from "@/lib/demo";
 import { reportError } from "@/lib/error-reporting";
 import { paymentLinkAmount, paymentLinkState, type PaymentLinkState } from "@/lib/payment-link-state";
+import { tenantBaseUrl } from "@/lib/seo";
+import { loadDossierEmailContext } from "@/lib/queries/bookings";
+import { sendPaymentLinkEmail } from "@/lib/email";
+import { captureServer } from "@/lib/analytics";
 
 /**
  * Lien de paiement (« Payment link ») : l'admin envoie au voyageur l'URL `/payer/<token>` d'un
@@ -51,7 +55,7 @@ async function hasOnlinePayment(conn: Pick<typeof db, "select">, tenantId: strin
   return rows.length > 0;
 }
 
-async function stripeReady(tenantId: string) {
+export async function stripeReady(tenantId: string) {
   const [t] = await db.select({ account: tenants.stripeAccountId }).from(tenants).where(eq(tenants.id, tenantId));
   return !!t?.account || (await isDemoTenant(tenantId));
 }
@@ -223,3 +227,110 @@ export async function openPaymentLinkCheckout(
   }
 }
 
+/** URL publique du lien (domaine du tenant ; dev et tests : hôte de la requête). */
+async function paymentLinkUrl(tenantId: string, token: string) {
+  const tenant = await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId) });
+  if (!tenant) throw new Error(`Tenant ${tenantId} introuvable`);
+  return `${await tenantBaseUrl(tenant)}/payer/${token}`;
+}
+
+export type PaymentLinkResult = { ok: true; url: string; emailed: boolean } | { error: string };
+
+/** Pourquoi le lien ne peut pas partir (message pour l'hôte). */
+const REFUSED: Record<Exclude<PaymentLinkState, "payable">, string> = {
+  paid: "Ce Dossier est déjà payé en ligne.",
+  settled: "Ce Dossier est marqué réglé : rien à payer en ligne.",
+  cancelled: "Ce Dossier est annulé.",
+  nothing_due: "Le montant est inférieur à 0,50 € : rien à payer en ligne.",
+  stripe_missing: "Connectez Stripe (Paramètres → Calendriers et paiements) pour encaisser en ligne.",
+};
+
+/**
+ * Partage le Lien de paiement d'un Dossier du tenant : crée le token au premier partage, note la
+ * date (badge « Lien envoyé, non payé »), et l'envoie par email si `email` (sinon l'hôte le copie).
+ * Un email qui ne part pas laisse le lien valide : `emailed: false`, l'hôte prévient autrement.
+ */
+export async function sharePaymentLink(
+  tenantId: string,
+  dossierId: string,
+  { email, surface }: { email: boolean; surface: "create" | "dossier" | "booking" },
+): Promise<PaymentLinkResult> {
+  const state = await dossierPaymentLinkState(tenantId, dossierId);
+  if (state === null) return { error: "Dossier introuvable." };
+  if (state !== "payable") return { error: REFUSED[state] };
+  const token = await ensurePaymentLinkToken(tenantId, dossierId);
+  if (!token) return { error: "Dossier introuvable." };
+  const url = await paymentLinkUrl(tenantId, token);
+  await db.update(dossiers).set({ paymentLinkSentAt: new Date() }).where(and(eq(dossiers.id, dossierId), eq(dossiers.tenantId, tenantId)));
+
+  let emailed = false;
+  if (email) {
+    try {
+      const ids = (
+        await db
+          .select({ id: bookings.id })
+          .from(bookings)
+          .where(and(eq(bookings.dossierId, dossierId), eq(bookings.tenantId, tenantId), inArray(bookings.status, ["pending", "confirmed", "completed"])))
+      ).map((b) => b.id);
+      const ctx = await loadDossierEmailContext(ids, tenantId);
+      if (ctx) {
+        await sendPaymentLinkEmail({ ...ctx.emailData, url });
+        emailed = true;
+      }
+    } catch (e) {
+      console.error("Lien de paiement : email non envoyé", e);
+      reportError(e, "email.lien_paiement");
+    }
+  }
+  captureServer("payment_link_sent", { tenant_id: tenantId, surface, channel: email ? "email" : "copy", emailed });
+  return { ok: true, url, emailed };
+}
+
+/**
+ * Carte « Paiement en ligne » de l'admin : seulement pour un Dossier saisi à la main (toutes ses
+ * chambres `manual`) qu'on peut encore payer en ligne, ou qu'on pourrait si Stripe était connecté.
+ * null sinon (payé, réglé, annulé, réservation du site ou d'une plateforme).
+ */
+export async function paymentLinkPanel(tenantId: string, dossierId: string): Promise<{ stripeReady: boolean; sentAt: string | null } | null> {
+  const rows = await db
+    .select({ source: bookings.source })
+    .from(bookings)
+    .where(and(eq(bookings.dossierId, dossierId), eq(bookings.tenantId, tenantId)));
+  if (rows.length === 0 || rows.some((r) => r.source !== "manual")) return null;
+  const state = await dossierPaymentLinkState(tenantId, dossierId);
+  if (state !== "payable" && state !== "stripe_missing") return null;
+  const [d] = await db
+    .select({ sentAt: dossiers.paymentLinkSentAt })
+    .from(dossiers)
+    .where(and(eq(dossiers.id, dossierId), eq(dossiers.tenantId, tenantId)));
+  return { stripeReady: state === "payable", sentAt: d?.sentAt?.toISOString() ?? null };
+}
+
+/** Liste des réservations : Dossiers dont le lien est parti et qu'on peut encore payer (badge « Lien envoyé »). */
+export async function dossiersAwaitingLinkPayment(tenantId: string, dossierIds: string[]): Promise<Set<string>> {
+  const ids = [...new Set(dossierIds)];
+  if (ids.length === 0) return new Set();
+  const sent = await db
+    .select({ id: dossiers.id })
+    .from(dossiers)
+    .where(and(eq(dossiers.tenantId, tenantId), inArray(dossiers.id, ids), isNotNull(dossiers.paymentLinkSentAt)));
+  if (sent.length === 0) return new Set();
+  const sentIds = sent.map((d) => d.id);
+  const [rows, paid] = await Promise.all([
+    db
+      .select({ dossierId: bookings.dossierId, status: bookings.status, totalPrice: bookings.totalPrice, paidAt: bookings.paidAt })
+      .from(bookings)
+      .where(and(eq(bookings.tenantId, tenantId), inArray(bookings.dossierId, sentIds))),
+    db
+      .select({ dossierId: payments.dossierId })
+      .from(payments)
+      .where(and(eq(payments.tenantId, tenantId), inArray(payments.dossierId, sentIds), inArray(payments.status, ["paid", "refunded"]))),
+  ]);
+  const paidIds = new Set(paid.map((p) => p.dossierId));
+  return new Set(
+    sentIds.filter((id) => {
+      const state = paymentLinkState({ bookings: rows.filter((r) => r.dossierId === id), paidOnline: paidIds.has(id), stripeReady: true });
+      return state === "payable";
+    }),
+  );
+}

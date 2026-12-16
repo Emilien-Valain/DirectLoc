@@ -69,8 +69,11 @@ export default function ManualBookingForm({
   fees = [],
   taxEnabled = false,
   voisins = [],
+  stripeReady = false,
 }: {
   rooms: RoomOption[];
+  /** Création : l'établissement encaisse en ligne (compte Stripe connecté ou démo) → choix « En ligne ». */
+  stripeReady?: boolean;
   /** Voisins membres du réseau de l'hôtel (création) : case « Venu par le réseau ». */
   voisins?: VoisinOption[];
   /** Catalogue actif. */
@@ -472,6 +475,8 @@ export default function ManualBookingForm({
 
       {!edit && voisins.length > 0 && <NetworkReferralField voisins={voisins} values={v} error={fe.networkVoisin} />}
 
+      {!edit && <PaymentChoiceField stripeReady={stripeReady} value={v.payment} />}
+
       {/* « Forcer » n'apparaît qu'après un vrai conflit : c'est un override, pas un réglage. */}
 
       {edit && (
@@ -559,5 +564,60 @@ function NetworkReferralField({ voisins, values, error }: { voisins: VoisinOptio
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Création : « Sur place » (défaut, l'hôte encaisse lui-même) ou « En ligne » (le Lien de paiement
+ * part par email à l'enregistrement). Sans Stripe connecté, « En ligne » est grisé avec le chemin.
+ */
+function PaymentChoiceField({ stripeReady, value }: { stripeReady: boolean; value?: string }) {
+  const online = stripeReady && value === "online";
+  const option = (val: "onsite" | "online", title: string, hint: React.ReactNode, disabled = false) => (
+    <label
+      className="flex items-start gap-2.5 py-1.5"
+      style={{ color: disabled ? "var(--admin-text-subtle)" : "var(--admin-text)", cursor: disabled ? "not-allowed" : "pointer" }}
+    >
+      <input
+        type="radio"
+        name="payment"
+        value={val}
+        className="mt-0.5"
+        style={{ accentColor: "var(--admin-primary)" }}
+        defaultChecked={val === "online" ? online : !online}
+        disabled={disabled}
+        data-testid={`payment-${val}`}
+      />
+      <span className="text-[13px] leading-snug">
+        {title}
+        <span className="block text-[12px]" style={{ color: "var(--admin-text-muted)" }}>
+          {hint}
+        </span>
+      </span>
+    </label>
+  );
+  return (
+    <fieldset className="mb-3.5" data-testid="payment-choice">
+      <legend className="text-[13px] font-semibold mb-1" style={{ color: "var(--admin-text)" }}>
+        Paiement
+      </legend>
+      {option("onsite", "Sur place", "Vous encaissez vous-même (arrivée, virement, chèques-vacances), puis « Marquer réglé ».")}
+      {option(
+        "online",
+        "En ligne",
+        stripeReady ? (
+          "Le client reçoit par email un lien pour payer par carte. La réservation reste confirmée, même s'il ne paie pas."
+        ) : (
+          <>
+            Connectez Stripe pour encaisser en ligne :{" "}
+            <Link href="/admin/parametres?tab=calendriers" className="underline underline-offset-2" style={{ color: "var(--admin-primary)" }}>
+              Paramètres
+            </Link>
+            .
+          </>
+        ),
+        !stripeReady,
+      )}
+    </fieldset>
   );
 }

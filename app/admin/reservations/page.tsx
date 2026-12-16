@@ -5,6 +5,7 @@ import { getBookingsByTenant, completeFinishedStays } from "@/lib/queries/bookin
 import { getRoomsByTenant } from "@/lib/queries/rooms";
 import { dossierSizes } from "@/lib/queries/dossiers";
 import { dossiersWithOpenDispute } from "@/lib/disputes";
+import { dossiersAwaitingLinkPayment } from "@/lib/payment-link";
 import { STATUS_LABELS } from "@/lib/calendar";
 import { viewOfStatus, type BookingStatus, type BookingView } from "@/lib/queries/bookings";
 import {
@@ -52,10 +53,12 @@ export default async function ReservationsPage({
   ]);
 
   // Dossiers de plusieurs chambres (ADR-0012) : chaque ligne mène aussi à la fiche du Dossier.
-  const [groups, disputed] = await Promise.all([
+  const [groups, disputed, awaitingLink] = await Promise.all([
     dossierSizes(tenantId, reservations.map((r) => r.dossierId)),
     // Litige ouvert : marque rouge qui mène à la fiche du Dossier (y répondre).
     dossiersWithOpenDispute(tenantId, reservations.map((r) => r.dossierId)),
+    // Lien de paiement envoyé, pas encore payé : marque ambre.
+    dossiersAwaitingLinkPayment(tenantId, reservations.map((r) => r.dossierId)),
   ]);
 
   // Liens de filtre : on garde le reste, on revient en page 1.
@@ -323,6 +326,16 @@ export default async function ReservationsPage({
                           >
                             Litige
                           </Link>
+                        )}
+                        {awaitingLink.has(r.dossierId) && r.status !== "cancelled" && (
+                          <span
+                            data-payment-link-tag
+                            title="Lien de paiement envoyé, pas encore payé"
+                            className="inline-flex items-center px-2 py-0.5 rounded-full text-[12px] font-semibold whitespace-nowrap"
+                            style={{ background: "#FEF3C7", color: "#92400E" }}
+                          >
+                            Lien envoyé
+                          </span>
                         )}
                         <StatusBadge status={r.status} />
                       </span>

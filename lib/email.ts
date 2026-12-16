@@ -405,6 +405,32 @@ ${renderQuestionLine(config)}`;
   });
 }
 
+// ─── 1c. Lien de paiement (client) ──────────────────────────────────────────
+
+/** Réservation saisie par l'hôte, à régler en ligne : récapitulatif + bouton vers `/payer/<token>`. */
+export async function sendPaymentLinkEmail(data: DossierEmailData & { url: string }) {
+  const { guestName, guestEmail, hotelName, config, url } = data;
+  const href = escapeHtml(url);
+  const body = `
+<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">Votre r&eacute;servation &agrave; r&eacute;gler en ligne</h2>
+<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
+<p style="font-size: 15px; color: #333; line-height: 1.6;"><strong>${escapeHtml(hotelName)}</strong> a enregistr&eacute; votre r&eacute;servation. Vous pouvez la r&eacute;gler en ligne, par carte, en toute s&eacute;curit&eacute;.</p>
+${renderDossierSummary(data, "Montant &agrave; r&eacute;gler")}
+<p style="margin: 24px 0; text-align: center;"><a href="${href}" style="display: inline-block; padding: 14px 28px; background: #1a1a1a; color: #fff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 15px;">Payer ma r&eacute;servation</a></p>
+<p style="font-size: 13px; color: #666; line-height: 1.6;">Le bouton ne fonctionne pas ? Copiez ce lien dans votre navigateur : <a href="${href}" style="color: inherit; word-break: break-all;">${href}</a></p>
+<p style="font-size: 13px; color: #666; line-height: 1.6;">Si la r&eacute;servation change d&apos;ici l&agrave;, la page de paiement affiche toujours le montant &agrave; jour.</p>
+${renderQuestionLine(config)}`;
+
+  await sendEmail({
+    tenantId: data.tenantId ?? null,
+    to: guestEmail,
+    subject: guestSubject.payment_link(hotelName),
+    html: renderEmailLayout({ hotelName, config }, body),
+    hotelName,
+    replyTo: config?.email,
+  });
+}
+
 // ─── 2. Notification admin ──────────────────────────────────────────────────
 
 type AdminNotificationData = DossierEmailData & {

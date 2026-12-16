@@ -14,6 +14,7 @@ export const GUEST_EMAIL_KINDS = [
   "thank_you",
   "invoice",
   "credit_note",
+  "payment_link",
 ] as const;
 export type GuestEmailKind = (typeof GUEST_EMAIL_KINDS)[number];
 /** « other » : objet non reconnu (ancien email, email de plateforme) ; on propose la confirmation. */
@@ -30,6 +31,7 @@ export const guestSubject = {
   thank_you: (hotel: string) => `Merci pour votre séjour — ${hotel}`,
   invoice: (number: string, hotel: string) => `Votre facture ${number} — ${hotel}`,
   credit_note: (number: string, hotel: string) => `Votre avoir ${number} — ${hotel}`,
+  payment_link: (hotel: string) => `Votre réservation à régler en ligne — ${hotel}`,
 } satisfies Record<GuestEmailKind, (...args: string[]) => string>;
 
 const MATCHERS: [GuestEmailKind, RegExp][] = [
@@ -42,6 +44,7 @@ const MATCHERS: [GuestEmailKind, RegExp][] = [
   ["thank_you", /^Merci pour votre séjour — /],
   ["invoice", /^Votre facture \S+ — /],
   ["credit_note", /^Votre avoir \S+ — /],
+  ["payment_link", /^Votre réservation à régler en ligne — /],
 ];
 
 export function classifyGuestEmail(subject: string): BounceKind {
@@ -65,6 +68,7 @@ export const BOUNCE_LABELS: Record<BounceKind, { name: string; resend: string }>
   thank_you: { name: "Remerciement après le séjour", resend: "le remerciement" },
   invoice: { name: "Facture", resend: "la facture" },
   credit_note: { name: "Avoir", resend: "l'avoir" },
+  payment_link: { name: "Lien de paiement", resend: "le lien de paiement" },
   other: { name: "Email", resend: "la confirmation" },
 };
 
