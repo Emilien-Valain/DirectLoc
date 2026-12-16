@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { createHmac } from "node:crypto";
-import { parseBouncedEvent, verifyResendSignature } from "@/lib/resend-webhook";
+import { isOwnSender, parseBouncedEvent, verifyResendSignature } from "@/lib/resend-webhook";
 
 // Webhook Resend (email refusé → alerte à l'hôte) : signature Svix et lecture de l'événement.
 const SECRET = "whsec_" + Buffer.from("cle-de-test-resend-32-octets!!!!").toString("base64");
@@ -43,6 +43,7 @@ test.describe("Événement email.bounced", () => {
     const e = parseBouncedEvent({
       type: "email.bounced",
       data: {
+        from: "APPART ALMA via DirectLoc <reservations@send.directloc.app>",
         to: ["MMG@LaPoste.net"],
         subject: "Confirmation de réservation — APPART ALMA",
         bounce: { message: "550 5.7.1 Suspicion de contenu non sollicite LPN007_510", type: "Transient", subType: "General" },
@@ -50,6 +51,7 @@ test.describe("Événement email.bounced", () => {
     });
     expect(e).toEqual({
       to: ["mmg@laposte.net"],
+      from: "APPART ALMA via DirectLoc <reservations@send.directloc.app>",
       subject: "Confirmation de réservation — APPART ALMA",
       reason: "550 5.7.1 Suspicion de contenu non sollicite LPN007_510",
       bounceType: "Transient",
@@ -70,5 +72,14 @@ test.describe("Événement email.bounced", () => {
     expect(e.subject).toHaveLength(300);
     expect(e.reason).toBe("");
     expect(e.bounceType).toBe("");
+    expect(e.from).toBe("");
+  });
+
+  test("compte Resend partagé : seuls les emails partis du domaine DirectLoc comptent", () => {
+    const own = "reservations@send.directloc.app";
+    expect(isOwnSender("Hôtel via DirectLoc <reservations@send.directloc.app>", own)).toBe(true);
+    expect(isOwnSender("autre@SEND.directloc.app", own)).toBe(true);
+    expect(isOwnSender("Stigey <reservations@stigey.com>", own)).toBe(false);
+    expect(isOwnSender("", own)).toBe(true);
   });
 });

@@ -69,13 +69,14 @@ function signed(body: string, opts: { secret?: string; ts?: number } = {}) {
   return { "content-type": "application/json", "svix-id": id, "svix-timestamp": String(ts), "svix-signature": `v1,${sig}` };
 }
 
-const bounced = (to: string, extra: { subject?: string; message?: string; type?: string } = {}) =>
+const bounced = (to: string, extra: { subject?: string; message?: string; type?: string; from?: string } = {}) =>
   JSON.stringify({
     type: "email.bounced",
     created_at: new Date().toISOString(),
     data: {
       email_id: `em_${STAMP}`,
-      from: "Hôtel Test via DirectLoc <reservations@send.directloc.app>",
+      // Expéditeur configuré du serveur de test (SMTP_FROM, playwright.config.ts) : le webhook ignore les autres domaines.
+      from: extra.from ?? `Hôtel Test via DirectLoc <${process.env.SMTP_FROM ?? "test@directloc.test"}>`,
       to: [to],
       subject: extra.subject ?? "Confirmation de réservation — Hôtel Test",
       bounce: { message: extra.message ?? "550 5.7.1 Suspicion de contenu non sollicite LPN007_510", type: extra.type ?? "Transient", subType: "General" },
@@ -202,6 +203,20 @@ test.describe("Webhook Resend — email refusé", () => {
       expect((await res.json()).alerts).toBe(0);
       await settle();
       expect(sink.mails).toHaveLength(1);
+    } finally {
+      await sink.stop();
+    }
+  });
+
+  test("compte Resend partagé : email parti d'un autre domaine (Stigey) → ignoré, aucune alerte", async ({ request }) => {
+    const sink = await startSmtpSink();
+    try {
+      const body = bounced(`inconnu-stigey-${STAMP}@example.com`, { from: "Stigey <reservations@stigey.com>" });
+      const res = await post(request, body, signed(body));
+      expect(res.status()).toBe(200);
+      expect((await res.json()).alerts).toBe(0);
+      await settle();
+      expect(sink.mails).toHaveLength(0);
     } finally {
       await sink.stop();
     }

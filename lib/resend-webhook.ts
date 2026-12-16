@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 import { bookings, dossiers } from "@/db/schema";
 import { tenantAdminEmails } from "@/lib/refund-sync";
 import { loadDossierEmailContext } from "@/lib/queries/bookings";
-import { sendEmailBouncedAlert } from "@/lib/email";
+import { fromAddress, sendEmailBouncedAlert } from "@/lib/email";
 import { classifyGuestEmail } from "@/lib/email-kinds";
 import { isBounceActionable, recordBounce } from "@/lib/email-bounces";
 
@@ -37,6 +37,8 @@ export function verifyResendSignature(
 
 export type BouncedEvent = {
   to: string[];
+  /** Expéditeur (« Hôtel via DirectLoc <reservations@send.directloc.app> »). */
+  from: string;
   subject: string;
   /** Réponse du serveur destinataire (« 550 5.7.1 … »). */
   reason: string;
@@ -56,10 +58,21 @@ export function parseBouncedEvent(payload: unknown): BouncedEvent | null {
   const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
   return {
     to,
+    from: str(data.from, 320),
     subject: str(data.subject, 300),
     reason: str(bounce.message, 1000),
     bounceType: str(bounce.type, 40),
   };
+}
+
+const domainOf = (address: string) => (address.match(/<([^>]+)>/)?.[1] ?? address).split("@")[1]?.trim().toLowerCase() ?? "";
+
+/**
+ * Le compte Resend est partagé avec un autre site (Stigey) : chaque webhook reçoit les refus des
+ * deux. Seuls comptent les emails partis du domaine d'envoi de DirectLoc. Expéditeur absent → compté.
+ */
+export function isOwnSender(from: string, ownAddress: string): boolean {
+  return !from || domainOf(from) === domainOf(ownAddress);
 }
 
 /** Dossiers récents qui ont pu déclencher l'email : le plus récent par tenant, sur 90 jours. */
@@ -72,6 +85,7 @@ const LOOKBACK_DAYS = 90;
  * (sauf si c'est son adresse qui a rejeté : pas de boucle d'alertes). Renvoie le nombre d'alertes.
  */
 export async function handleBouncedEmail(event: BouncedEvent): Promise<number> {
+  if (!isOwnSender(event.from, fromAddress)) return 0;
   const since = new Date(Date.now() - LOOKBACK_DAYS * 86_400_000);
   let sent = 0;
   const kind = classifyGuestEmail(event.subject);

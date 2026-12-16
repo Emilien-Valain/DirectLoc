@@ -16,7 +16,7 @@ const transporter = nodemailer.createTransport({
   },
 });
 
-const fromAddress = process.env.SMTP_FROM ?? "reservations@send.directloc.app";
+export const fromAddress = process.env.SMTP_FROM ?? "reservations@send.directloc.app";
 
 function formatDate(d: Date): string {
   // Dates de séjour stockées en UTC minuit (ADR-0005) : sans timeZone, un serveur à l'ouest de UTC affiche la veille.
