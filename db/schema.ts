@@ -235,6 +235,10 @@ export const dossiers = pgTable(
     // Emails du réseau (Voisin + envoyeur) envoyés pour ce Dossier attribué : une seule fois,
     // réservé par UPDATE … WHERE network_notified_at IS NULL (webhook rejoué, saisie admin).
     networkNotifiedAt: timestamp("network_notified_at"),
+    // Lien de paiement envoyé par l'admin (/payer/<token>) : NULL = jamais envoyé. Le token ne
+    // change plus une fois créé (renvoyer le lien = même URL).
+    paymentLinkToken: text("payment_link_token").unique(),
+    paymentLinkSentAt: timestamp("payment_link_sent_at"),
     createdAt: timestamp("created_at").defaultNow(),
     updatedAt: timestamp("updated_at").defaultNow(),
   },

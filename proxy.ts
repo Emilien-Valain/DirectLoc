@@ -19,6 +19,8 @@ const RATE_RULES: Record<string, RateLimitRule> = {
   voisin: { name: "voisin", limit: 20, windowSec: 60 },
   // /reserver/chambres : ~3 requêtes SQL par chambre ; généreux pour un humain qui change de dates.
   search: { name: "search", limit: 60, windowSec: 60 },
+  // /payer/<token> : chaque « Payer » ouvre une Checkout Stripe.
+  payer: { name: "payer", limit: 20, windowSec: 60 },
 };
 
 // ── Cache in-memory tenant (5 min) ──────────────────────────────────────────
@@ -125,6 +127,8 @@ export async function proxy(request: NextRequest) {
     rateRule = RATE_RULES.voisin;
   } else if (pathname === "/reserver/chambres") {
     rateRule = RATE_RULES.search;
+  } else if (pathname.startsWith("/payer/")) {
+    rateRule = RATE_RULES.payer;
   }
 
   if (rateRule) {

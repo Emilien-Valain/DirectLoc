@@ -106,8 +106,13 @@ export async function openCheckoutOrRollback(
   }
 }
 
-/** Montant minimum d'un paiement Stripe en euros. */
-export const MIN_STRIPE_AMOUNT = 0.5;
+/** Origine de la requête (domaine du tenant) : base des URLs de retour Stripe. */
+export async function requestOrigin() {
+  const h = await headers();
+  return h.get("origin") ?? h.get("x-forwarded-proto") + "://" + h.get("host");
+}
+
+export { MIN_STRIPE_AMOUNT } from "@/lib/checkout-window";
 
 /**
  * Fin commune des réservations publiques, une fois le Dossier admis (pending) : session
@@ -138,9 +143,7 @@ export async function startDossierCheckout(opts: {
     .where(eq(tenants.id, tenantId))
     .limit(1);
 
-  const headersList = await headers();
-  const origin =
-    headersList.get("origin") ?? headersList.get("x-forwarded-proto") + "://" + headersList.get("host");
+  const origin = await requestOrigin();
   // Relayé par Stripe jusqu'au webhook pour rattacher booking_paid au même visiteur.
   const distinctId = await browserDistinctId();
   // Dates domaine = UTC minuit (ADR-0005).

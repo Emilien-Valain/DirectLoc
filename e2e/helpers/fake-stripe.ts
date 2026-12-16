@@ -62,6 +62,10 @@ export type FakeStripe = {
   /** Non null : `POST /v1/refunds` refusé avec ce code HTTP et ce message (402 = carte, 500 = panne). */
   refundError: { status: number; message: string } | null;
   sessions: CheckoutRequest[];
+  /** `GET /v1/checkout/sessions/:id` reçus (ids). */
+  sessionRetrieves: string[];
+  /** Statut renvoyé à la relecture d'une session (défaut : open). */
+  retrievedStatus: "open" | "complete" | "expired";
   /** `POST /v2/core/accounts` reçus. */
   accountCreates: V2Request[];
   /** `POST /v2/core/account_links` reçus. */
@@ -83,6 +87,7 @@ export type FakeStripe = {
 
 export async function startFakeStripe(port = 3995): Promise<FakeStripe> {
   const sessions: CheckoutRequest[] = [];
+  const sessionRetrieves: string[] = [];
   const accountCreates: V2Request[] = [];
   const accountLinks: V2Request[] = [];
   const accountRetrieves: string[] = [];
@@ -132,6 +137,19 @@ export async function startFakeStripe(port = 3995): Promise<FakeStripe> {
         return;
       }
       const url = req.url ?? "";
+      // Relecture d'une session (Lien de paiement : Checkout encore ouverte réutilisée).
+      const sm = req.method === "GET" && url.match(/^\/v1\/checkout\/sessions\/([^/?]+)/);
+      if (sm) {
+        sessionRetrieves.push(decodeURIComponent(sm[1]));
+        const found = sessions.find((x) => x.sessionId === decodeURIComponent(sm[1]));
+        if (!found) return json(res, 404, { error: { type: "invalid_request_error", message: "No such checkout.session" } });
+        return json(res, 200, {
+          id: found.sessionId,
+          object: "checkout.session",
+          status: fake.retrievedStatus,
+          url: (found.params.success_url ?? "").replace("{CHECKOUT_SESSION_ID}", found.sessionId),
+        });
+      }
       const dm = req.method === "POST" && url.match(/^\/v1\/disputes\/([^/?]+)(\/close)?$/);
       if (dm) {
         const params = Object.fromEntries(new URLSearchParams(body));
@@ -238,6 +256,8 @@ export async function startFakeStripe(port = 3995): Promise<FakeStripe> {
   await new Promise<void>((resolve) => server.listen(port, resolve));
   const fake: FakeStripe = {
     rejectAccountCreate: false,
+    sessionRetrieves,
+    retrievedStatus: "open",
     disputes,
     disputeError: null,
     refunds,

@@ -10,3 +10,6 @@ export function openCheckoutDeadline(
   const deadline = new Date(new Date(payment.createdAt).getTime() + CHECKOUT_TTL_MINUTES * 60_000);
   return deadline > now ? deadline : null;
 }
+
+/** Montant minimum d'un paiement Stripe en euros. */
+export const MIN_STRIPE_AMOUNT = 0.5;

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { captureServer } from "@/lib/analytics";
+import { amountBucket, captureServer } from "@/lib/analytics";
+import { PAYMENT_LINK_ORIGIN } from "@/lib/payment-link";
 import type { NextRequest } from "next/server";
 import Stripe from "stripe";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { bookings, dossiers, payments, rooms } from "@/db/schema";
 import { cancelPendingDossier, confirmDossier, getDossierBookingIds } from "@/lib/dossiers";
@@ -124,9 +125,15 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      captureServer("booking_paid", { surface: "tenant_site", tenant_id: tenantId }, session.metadata?.posthogDistinctId);
-      // Une chambre annulée par l'hôte pendant le paiement : l'argent la couvre aussi.
-      await alertPartialRefund(session, dossierId, tenantId, confirmed[0]);
+      const viaLink = session.metadata?.origin === PAYMENT_LINK_ORIGIN;
+      if (viaLink) captureServer("payment_link_paid", { tenant_id: tenantId, amount_bucket: amountBucket((session.amount_total ?? 0) / 100) });
+      else captureServer("booking_paid", { surface: "tenant_site", tenant_id: tenantId }, session.metadata?.posthogDistinctId);
+      // Une chambre annulée par l'hôte pendant le paiement : l'argent la couvre aussi. Lien de
+      // paiement : le montant exclut déjà les chambres annulées avant le clic, on n'alerte que
+      // s'il dépasse ce qui reste confirmé.
+      if (!viaLink || (await paidMoreThanConfirmed(session, confirmed, tenantId))) {
+        await alertPartialRefund(session, dossierId, tenantId, confirmed[0]);
+      }
 
       // Envoyer les emails (best-effort, ne pas bloquer le webhook) : un par Dossier,
       // pour les chambres confirmées par ce paiement.
@@ -164,12 +171,14 @@ export async function POST(request: NextRequest) {
       // d'annulation sur une re-livraison.
       const cancelled = await cancelPendingDossier(dossierId, tenantId);
 
-      if (cancelled.length === 0) break;
-
+      // Le paiement de la session expirée est clos dans tous les cas (Lien de paiement : le
+      // Dossier reste `confirmed`, seul le paiement expire).
       await db
         .update(payments)
         .set({ status: "expired" })
-        .where(eq(payments.stripeSessionId, session.id));
+        .where(and(eq(payments.stripeSessionId, session.id), eq(payments.status, "pending")));
+
+      if (cancelled.length === 0) break;
 
       try {
         const ctx = await loadDossierEmailContext(cancelled, tenantId);
@@ -279,4 +288,15 @@ async function alertPartialRefund(
     console.error("Erreur envoi alerte remboursement partiel:", emailError);
     reportError(emailError, "email.alerte_remboursement_partiel");
   }
+}
+
+/** Montant payé supérieur au total des chambres confirmées (une chambre annulée pendant le paiement). */
+async function paidMoreThanConfirmed(session: Stripe.Checkout.Session, confirmed: string[], tenantId: string) {
+  if (confirmed.length === 0) return false;
+  const rows = await db
+    .select({ total: bookings.totalPrice })
+    .from(bookings)
+    .where(and(inArray(bookings.id, confirmed), eq(bookings.tenantId, tenantId)));
+  const due = rows.reduce((s, r) => s + Math.round(parseFloat(r.total) * 100), 0);
+  return (session.amount_total ?? 0) > due;
 }
