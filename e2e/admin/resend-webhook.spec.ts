@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
+import http from "node:http";
 import { createHmac } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -215,6 +216,54 @@ test.describe("Webhook Resend — email refusé", () => {
       const res = await post(request, body, signed(body));
       expect(res.status()).toBe(200);
       expect((await res.json()).alerts).toBe(0);
+      await settle();
+      expect(sink.mails).toHaveLength(0);
+    } finally {
+      await sink.stop();
+    }
+  });
+
+  test("compte Resend partagé : refus d'un email de Stigey → relayé tel quel (corps, signature) au site Stigey, aucune alerte ici", async ({ request }) => {
+    const received: { body: string; headers: http.IncomingHttpHeaders }[] = [];
+    const stigey = http.createServer((req, res) => {
+      let data = "";
+      req.on("data", (c) => (data += c));
+      req.on("end", () => {
+        received.push({ body: data, headers: req.headers });
+        res.writeHead(200).end("{}");
+      });
+    });
+    await new Promise<void>((r) => stigey.listen(3998, r));
+    const sink = await startSmtpSink();
+    try {
+      const body = bounced(`client-stigey-${STAMP}@example.com`, { from: "Stigey <contact@stigey.test>" });
+      const headers = signed(body);
+      const res = await post(request, body, headers);
+      expect(res.status()).toBe(200);
+      expect(await res.json()).toMatchObject({ alerts: 0, relayed: 200 });
+      expect(received).toHaveLength(1);
+      expect(received[0].body).toBe(body);
+      expect(received[0].headers["svix-id"]).toBe(headers["svix-id"]);
+      expect(received[0].headers["svix-timestamp"]).toBe(headers["svix-timestamp"]);
+      expect(received[0].headers["svix-signature"]).toBe(headers["svix-signature"]);
+      // Signature invalide → refusée avant tout relais.
+      expect((await post(request, body, { ...headers, "svix-signature": "v1,AAAA" })).status()).toBe(401);
+      expect(received).toHaveLength(1);
+      await settle();
+      expect(sink.mails).toHaveLength(0);
+    } finally {
+      await sink.stop();
+      await new Promise((r) => stigey.close(r));
+    }
+  });
+
+  test("compte Resend partagé : site Stigey injoignable → 200 quand même (le webhook n'est pas désactivé), aucune alerte", async ({ request }) => {
+    const sink = await startSmtpSink();
+    try {
+      const body = bounced(`client-stigey-down-${STAMP}@example.com`, { from: "Stigey <contact@stigey.test>" });
+      const res = await post(request, body, signed(body));
+      expect(res.status()).toBe(200);
+      expect(await res.json()).toMatchObject({ alerts: 0, relayed: null });
       await settle();
       expect(sink.mails).toHaveLength(0);
     } finally {

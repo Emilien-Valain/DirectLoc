@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { createHmac } from "node:crypto";
-import { isOwnSender, parseBouncedEvent, verifyResendSignature } from "@/lib/resend-webhook";
+import { isOwnSender, parseBouncedEvent, relayTargetFor, verifyResendSignature } from "@/lib/resend-webhook";
 
 // Webhook Resend (email refusé → alerte à l'hôte) : signature Svix et lecture de l'événement.
 const SECRET = "whsec_" + Buffer.from("cle-de-test-resend-32-octets!!!!").toString("base64");
@@ -81,5 +81,21 @@ test.describe("Événement email.bounced", () => {
     expect(isOwnSender("autre@SEND.directloc.app", own)).toBe(true);
     expect(isOwnSender("Stigey <reservations@stigey.com>", own)).toBe(false);
     expect(isOwnSender("", own)).toBe(true);
+  });
+});
+
+test.describe("Relais vers l'autre site du compte Resend", () => {
+  const relays = "stigey.com=https://stigey.com/api/webhooks/resend, autre.fr = https://autre.fr/hook";
+
+  test("domaine listé → son URL (casse et espaces ignorés) ; sinon, vide ou mal formé → null", () => {
+    expect(relayTargetFor("Stigey <contact@STIGEY.com>", relays)).toBe("https://stigey.com/api/webhooks/resend");
+    expect(relayTargetFor("x@autre.fr", relays)).toBe("https://autre.fr/hook");
+    expect(relayTargetFor("x@inconnu.com", relays)).toBeNull();
+    expect(relayTargetFor("", relays)).toBeNull();
+    expect(relayTargetFor("x@stigey.com", undefined)).toBeNull();
+    expect(relayTargetFor("x@stigey.com", "stigey.com=pas une url")).toBeNull();
+    expect(relayTargetFor("x@stigey.com", "stigey.com=file:///etc/passwd")).toBeNull();
+    // Un sous-domaine n'est pas le domaine.
+    expect(relayTargetFor("x@mail.stigey.com", relays)).toBeNull();
   });
 });

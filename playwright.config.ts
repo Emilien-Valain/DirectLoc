@@ -87,6 +87,8 @@ export default defineConfig({
       STRIPE_WEBHOOK_SECRET: process.env.STRIPE_WEBHOOK_SECRET ?? "whsec_test_XXXX",
       STRIPE_CONNECT_WEBHOOK_SECRET: process.env.STRIPE_CONNECT_WEBHOOK_SECRET,
       RESEND_WEBHOOK_SECRET: process.env.RESEND_WEBHOOK_SECRET,
+      // Compte Resend partagé : les refus de stigey.test sont relayés au faux site de e2e/admin/resend-webhook.spec.ts.
+      RESEND_WEBHOOK_RELAYS: "stigey.test=http://localhost:3998/api/webhooks/resend",
       // Faux Stripe local (e2e/helpers/fake-stripe.ts), démarré par les specs qui en ont besoin ;
       // ailleurs la connexion est refusée = Stripe indisponible (même effet que la clé placeholder).
       STRIPE_API_BASE: "http://localhost:3995",

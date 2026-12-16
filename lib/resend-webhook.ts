@@ -75,6 +75,58 @@ export function isOwnSender(from: string, ownAddress: string): boolean {
   return !from || domainOf(from) === domainOf(ownAddress);
 }
 
+/** Email parti de DirectLoc (domaine de SMTP_FROM) ? */
+export const fromAddressIsOwn = (from: string) => isOwnSender(from, fromAddress);
+
+/**
+ * Relais vers l'autre site du compte Resend partagé : le plan gratuit n'autorise qu'un webhook, il
+ * pointe ici. `RESEND_WEBHOOK_RELAYS` = « domaine=url » séparés par des virgules
+ * (ex. `stigey.com=https://stigey.com/api/webhooks/resend`). Renvoie l'URL du domaine expéditeur, ou null.
+ */
+export function relayTargetFor(from: string, relays: string | undefined): string | null {
+  const domain = domainOf(from);
+  if (!domain || !relays) return null;
+  for (const entry of relays.split(",")) {
+    const i = entry.indexOf("=");
+    if (i < 0 || entry.slice(0, i).trim().toLowerCase() !== domain) continue;
+    try {
+      const url = new URL(entry.slice(i + 1).trim());
+      return url.protocol === "https:" || url.protocol === "http:" ? url.toString() : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Transmet l'événement tel quel (corps et en-têtes Svix d'origine) : le site destinataire vérifie la
+ * signature avec le même secret. Ne lève jamais : renvoie le statut HTTP, ou null si injoignable.
+ */
+export async function relayEvent(
+  url: string,
+  headers: { id: string | null; timestamp: string | null; signature: string | null },
+  body: string,
+): Promise<number | null> {
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "svix-id": headers.id ?? "",
+        "svix-timestamp": headers.timestamp ?? "",
+        "svix-signature": headers.signature ?? "",
+      },
+      body,
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+    return res.status;
+  } catch {
+    return null;
+  }
+}
+
 /** Dossiers récents qui ont pu déclencher l'email : le plus récent par tenant, sur 90 jours. */
 const LOOKBACK_DAYS = 90;
 
@@ -85,7 +137,7 @@ const LOOKBACK_DAYS = 90;
  * (sauf si c'est son adresse qui a rejeté : pas de boucle d'alertes). Renvoie le nombre d'alertes.
  */
 export async function handleBouncedEmail(event: BouncedEvent): Promise<number> {
-  if (!isOwnSender(event.from, fromAddress)) return 0;
+  if (!fromAddressIsOwn(event.from)) return 0;
   const since = new Date(Date.now() - LOOKBACK_DAYS * 86_400_000);
   let sent = 0;
   const kind = classifyGuestEmail(event.subject);
