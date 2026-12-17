@@ -10,6 +10,7 @@ import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { bookings, dossiers, icalSources, payments } from "../../db/schema";
 import { startPosthogSink } from "../helpers/posthog-sink";
+import { fd } from "../helpers/dates";
 import { startSmtpSink } from "../helpers/smtp-sink";
 
 /**
@@ -236,7 +237,7 @@ test.describe("Vitrine : partenaires et rappel", () => {
   });
 });
 
-test.describe("Vitrine : clics sur les boutons (cta_clicked)", () => {
+test.describe("Sites publics : clics et recherches", () => {
   type PhEvent = { event: string; properties: Record<string, unknown> };
 
   /** Enregistre les événements envoyés par le SDK navigateur (JSON, base64 ou gzip, fetch ou beacon). */
@@ -271,8 +272,37 @@ test.describe("Vitrine : clics sur les boutons (cta_clicked)", () => {
       await route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
     });
     const clicks = (cta: string) => events.filter((e) => e.event === "cta_clicked" && e.properties.cta === cta);
-    return Object.assign(clicks, { pageviews: () => events.filter((e) => e.event === "$pageview") });
+    return Object.assign(clicks, {
+      pageviews: () => events.filter((e) => e.event === "$pageview"),
+      results: () => events.filter((e) => e.event === "availability_results"),
+    });
   }
+
+  test("recherche explicite après accord : distinguer indisponibilité, erreur et résultat", async ({ page }) => {
+    const events = await recordBrowserEvents(page);
+    let status = 200;
+    let available = false;
+    await page.route("**/api/rooms/available?*", r => r.fulfill({
+      status, json: { rooms: available ? [{ id: "unit", name: "Studio", capacity: 2, stayTotal: 125 }] : [] },
+    }));
+    await page.route("**/api/network/full?*", r => r.fulfill({ json: { slots: [], voisins: [] } }));
+    await page.goto(SITE);
+    await banner(page).getByRole("button", { name: "Accepter" }).click();
+    const date = fd("2026-10-12");
+    await page.fill("#search-checkin", date);
+    const submit = page.locator(".s-search-form button[type=submit]");
+    await submit.click();
+    await expect.poll(() => events.results().length).toBe(1);
+    status = 500;
+    await submit.click();
+    await expect.poll(() => events.results().length).toBe(2);
+    status = 200;
+    available = true;
+    await submit.click();
+    await expect.poll(() => events.results().map(e => e.properties.outcome)).toEqual(["empty", "error", "single"]);
+    expect(events.results()[0].properties).toMatchObject({ surface: "tenant_site", tenant_id: ctx.tenantId });
+    expect(JSON.stringify(events.results())).not.toContain(date);
+  });
 
   test("« Être rappelé » du menu après Refuser → cta_clicked rappel/menu (anonyme, sans cookie)", async ({ page, context }) => {
     const clicks = await recordBrowserEvents(page);

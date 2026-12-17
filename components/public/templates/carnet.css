@@ -549,3 +549,35 @@
 @media (prefers-reduced-motion: reduce) {
   [data-tpl="carnet"] :is(.c-room, .c-room-photo img, .c-nav-link, .c-also-item, .c-pill) { transition: none; }
 }
+
+/* Repères de couchage et recherche sur la page des logements. */
+.alma-guide {
+  display: grid;
+  align-items: start;
+  gap: 2rem;
+  margin-block: 2rem 3rem;
+  scroll-margin-top: 6rem;
+}
+.alma-guide > * { min-width: 0; }
+.alma-guide .s-h2 { margin: 0 0 1rem; text-wrap: balance; }
+.alma-guide dl { margin: 1.5rem 0; }
+.alma-guide dl > div { border-top: 1px solid var(--s-line); padding-block: 1rem .75rem; }
+.alma-guide dt { font-weight: 700; }
+.alma-guide dd { margin: .25rem 0 0; line-height: 1.5; }
+.alma-links { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
+.alma-links a, .alma-compare { padding-block: .5rem; color: var(--s-accent-ink); text-underline-offset: .22em; }
+.alma-compare { display: inline-block; line-height: 1.45; }
+.alma-summary { margin: 1rem 0 0; color: var(--s-ink-soft); line-height: 1.5; }
+@media (min-width: 960px) {
+  .alma-guide { grid-template-columns: minmax(0, 1fr) 360px; gap: 4rem; }
+}
+.alma-beds:not(:empty) { display: block; margin-block: .25rem; }
+[data-tpl="carnet"] .c-book:has(.alma-beds) .s-search-room {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+[data-tpl="carnet"] .c-book:has(.alma-beds) .s-search-room-go {
+  grid-column: 1;
+  grid-row: auto;
+  margin-top: .5rem;
+}

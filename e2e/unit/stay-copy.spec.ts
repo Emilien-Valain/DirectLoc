@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { stayCopy } from "../../lib/stay-copy";
+import { almaBeds, stayCopy } from "../../lib/stay-copy";
 
 test("Alma et les futurs sites utilisent uniquement leur propre localisation", () => {
   const units = [{ name: "Gîte du lac", capacity: 6 }, { name: "Gîte bleu", capacity: 3 }];
@@ -10,4 +10,13 @@ test("Alma et les futurs sites utilisent uniquement leur propre localisation", (
   expect(other.description).toContain("6 personnes");
   expect(other.description).not.toContain("Puy du Fou");
   expect(stayCopy({ name: "Ma maison", domain: null, config: {} }, []).title).toBe("Ma maison — réservation en direct");
+});
+
+test("les couchages sont déduits des équipements, jamais du nombre de places", () => {
+  const bz = "Un canapé/lit BZ (140x190). ";
+  expect(almaBeds(bz + "Deux chambres fermées avec chacune un lit double")?.kind).toBe("two");
+  expect(almaBeds(bz + "Une chambres ouverte avec un lit double")?.kind).toBe("open");
+  expect(almaBeds("Deux lits 1 personne (90x190) dont un en Mezzanine")?.kind).toBe("twin");
+  expect(almaBeds("Un lit double, un futon et une mezzanine")).toBeUndefined();
+  expect(almaBeds(null)).toBeUndefined();
 });

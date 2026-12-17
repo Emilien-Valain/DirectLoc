@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { nightsBetween, parisToday } from "@/lib/date-windows";
 import { formatEuros } from "@/lib/utils";
+import { trackAvailability } from "@/components/Analytics";
+import { almaBeds, unitName } from "@/lib/stay-copy";
 import DateField from "@/components/public/DateField";
 import { noCombinationMessage, partyLabel } from "@/lib/dossier-messages";
 
@@ -15,6 +17,7 @@ type Room = {
   pricePerNight: string;
   stayTotal: number;
   capacity: number;
+  description?: string | null;
 };
 
 type Status = "idle" | "invalid" | "searching" | "done" | "error";
@@ -65,10 +68,12 @@ function addDay(dateStr: string): string {
 
 /** Recherche de dates de l'accueil : renvoie les chambres libres, avec lien direct vers la réservation. */
 export default function Search({
+  alma = false,
   title = "Vos dates",
   submitLabel = "Voir les disponibilités",
-}: { title?: string; submitLabel?: string } = {}) {
+}: { alma?: boolean; title?: string; submitLabel?: string } = {}) {
   const today = parisToday();
+  const unit = alma ? "logement" : "chambre";
   // Recherche pré-remplie par l'URL (Renvoi d'un Voisin) ; `via` suit jusqu'à la réservation, sans cookie.
   const sp = useSearchParams();
   const pre = (() => {
@@ -119,12 +124,17 @@ export default function Search({
   useEffect(() => {
     if (pre && !auto.current) {
       auto.current = true;
-      void run(pre.checkIn, pre.checkOut);
+      void run(pre.checkIn, pre.checkOut, false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  async function run(checkIn: string, checkOut: string) {
+  function invalidate() {
+    latestSearch.current++;
+    setStatus("idle");
+  }
+
+  async function run(checkIn: string, checkOut: string, manual = true) {
     const requestId = ++latestSearch.current;
     setStatus("searching");
     setOffer(null);
@@ -159,9 +169,13 @@ export default function Search({
           }
         } catch {}
       }
-      if (requestId === latestSearch.current) setStatus("done");
+      if (requestId !== latestSearch.current) return;
+      setStatus("done");
+      if (manual) trackAvailability(found.length ? "single" : combo?.ok ? "group" : "empty");
     } catch {
-      if (requestId === latestSearch.current) setStatus("error");
+      if (requestId !== latestSearch.current) return;
+      setStatus("error");
+      if (manual) trackAvailability("error");
     }
   }
 
@@ -191,7 +205,7 @@ export default function Search({
               value={checkIn}
               onChange={(v) => {
                 setCheckIn(v);
-                setStatus("idle");
+                invalidate();
                 if (v && (!checkOut || v >= checkOut)) setCheckOut(addDay(v));
               }}
             />
@@ -203,7 +217,7 @@ export default function Search({
               value={checkOut}
               onChange={(v) => {
                 setCheckOut(v);
-                setStatus("idle");
+                invalidate();
               }}
             />
             <div className="s-party">
@@ -214,7 +228,7 @@ export default function Search({
                 value={adults}
                 onChange={(e) => {
                   setAdults(Number(e.target.value));
-                  setStatus("idle");
+                  invalidate();
                 }}
               >
                 {Array.from({ length: MAX_ADULTS }, (_, i) => i + 1).map((n) => (
@@ -234,7 +248,7 @@ export default function Search({
                 aria-describedby="search-minors-hint"
                 onChange={(e) => {
                   setMinors(Number(e.target.value));
-                  setStatus("idle");
+                  invalidate();
                 }}
               >
                 {Array.from({ length: MAX_MINORS + 1 }, (_, i) => i).map((n) => (
@@ -362,7 +376,7 @@ export default function Search({
         {showResults && rooms.length === 0 && group?.ok && (
           <div className="s-search-group" data-testid="search-group">
             <p className="s-note is-good">
-              {group.rooms.length} chambres pour {guests} personnes, {nights} nuit{nights > 1 ? "s" : ""}
+              {group.rooms.length} {unit}s pour {guests} personnes, {nights} nuit{nights > 1 ? "s" : ""}
             </p>
             <ul className="s-search-rooms">
               {group.rooms.map((r) => (
@@ -376,13 +390,14 @@ export default function Search({
             </ul>
             <p className="s-hint">
               {formatEuros(group.stayTotal)} le séjour, frais et taxe de séjour inclus, hors options.
-              Vous pourrez changer de chambres et la répartition à l&apos;étape suivante.
+              Vous pourrez changer de {unit}s et la répartition à l&apos;étape suivante.
             </p>
             <Link
+              data-cta="start_booking" data-placement="group_result"
               href={groupHref(checkIn, checkOut, adults, minors, group.rooms.map((r) => r.id), via, share)}
               className="s-btn s-btn-block"
             >
-              Réserver ces {group.rooms.length} chambres
+              Réserver ces {group.rooms.length} {unit}s
             </Link>
           </div>
         )}
@@ -390,20 +405,32 @@ export default function Search({
           <>
             <p className="s-note is-good">
               {rooms.length === 1
-                ? "1 chambre libre"
-                : `${rooms.length} chambres libres`}{" "}
+                ? `1 ${unit} libre`
+                : `${rooms.length} ${unit}s libres`}{" "}
               pour {nights} nuit{nights > 1 ? "s" : ""}
               {guests > 1 && `, ${guests} personnes`}
             </p>
+            {(alma ? adults > 1 : guests > 1) && (
+              <Link
+                href={groupHref(checkIn, checkOut, adults, minors, undefined, via, share)}
+                className="s-link"
+                data-testid="search-several-rooms"
+                data-cta="start_booking" data-placement="several_units"
+              >
+                {alma ? "Répartir le groupe entre plusieurs logements" : "Plutôt plusieurs chambres ?"}
+              </Link>
+            )}
             <ul className="s-search-rooms">
               {rooms.map((r) => (
                 <li key={r.id}>
                   <Link
                     href={`/reserver/${r.id}?checkIn=${checkIn}&checkOut=${checkOut}&guests=${guests}${minors > 0 ? `&children=${minors}` : ""}${viaQ}${shareQ}`}
                     className="s-search-room"
+                    data-cta="start_booking" data-placement="search_result"
                   >
-                    <span>{r.name}</span>
+                    <span>{alma ? unitName(r.name) : r.name}</span>
                     <span className="s-search-room-meta">
+                      {alma && <span className="alma-beds">{almaBeds(r.description)?.text}</span>}
                       {r.capacity} pers. · {formatEuros(r.stayTotal)} le séjour
                     </span>
                     <span className="s-search-room-go">Réserver</span>
@@ -412,15 +439,6 @@ export default function Search({
               ))}
             </ul>
             <p className="s-hint">Frais et taxe de séjour inclus, hors options.</p>
-            {guests > 1 && (
-              <Link
-                href={groupHref(checkIn, checkOut, adults, minors, undefined, via, share)}
-                className="s-link"
-                data-testid="search-several-rooms"
-              >
-                Plutôt plusieurs chambres ?
-              </Link>
-            )}
           </>
         )}
       </div>

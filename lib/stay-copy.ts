@@ -30,3 +30,25 @@ export function stayCopy(host: Host, rooms: Unit[]) {
 export function unitName(name: string) {
   return name.replace(/^appt\b\.?/i, "Appartement").replace(/^studio\b/i, "Studio");
 }
+
+// Synthèses éditoriales d'Appart Alma. La fiche de l'hôte reste la source
+// de vérité : si le texte ne correspond plus, garder sa description complète.
+export function almaBeds(description?: string | null) {
+  const text = description?.toLowerCase().replace(/\s+/g, " ") ?? "";
+  if (text.includes("deux lits 1 personne (90x190) dont un en mezzanine")) {
+    return { kind: "twin", text: "Deux lits simples de 90 × 190 cm, dont un en mezzanine." };
+  }
+  if (text.includes("un lit bz (140x190) et un lit mezzanine en 90x190")) {
+    return { kind: "studio", text: "Un BZ de 140 × 190 cm et un lit simple en mezzanine." };
+  }
+  if (!text.includes("un canapé/lit bz (140x190)")) return;
+  if (text.includes("deux chambres fermées avec chacune un lit double")) {
+    return { kind: "two", text: "Deux chambres fermées avec un lit double chacune et un BZ dans le salon." };
+  }
+  if (text.includes("une chambre fermée avec un lit double")) {
+    return { kind: "one", text: "Un lit double dans une chambre fermée et un BZ dans le salon." };
+  }
+  if (/une chambres? ouverte avec un lit double/.test(text)) {
+    return { kind: "open", text: "Un lit double dans une chambre ouverte et un BZ dans le salon." };
+  }
+}

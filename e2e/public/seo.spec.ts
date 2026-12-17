@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { fd } from "../helpers/dates";
 import { eq } from "drizzle-orm";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -125,4 +126,52 @@ test.describe("SEO — description longue et injection", () => {
     expect(raw).not.toContain("</script>");
     expect(JSON.parse(raw).name).toBe(`Seo ${XSS}`);
   });
+});
+
+test("Appart Alma sur mobile — comparer, vérifier le prix et retrouver la fiche", async ({ page }) => {
+  const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL! });
+  const db = drizzle(pool);
+  const [tenant] = await db.select().from(tenants).where(eq(tenants.slug, "test-tenant"));
+  const [property] = await db.select().from(properties).where(eq(properties.tenantId, tenant.id));
+  const [unit] = await db.insert(rooms).values({
+    tenantId: tenant.id, propertyId: property.id, name: "APPT N°42 - 1er étage",
+    slug: "appt-famille-test", pricePerNight: "105.00", capacity: 4,
+    description: "Un canapé/lit BZ (140x190). Une chambre fermée avec un lit double.",
+  }).returning();
+  try {
+    await db.update(tenants).set({ domain: "appart-alma.fr", config: { template: "carnet" } }).where(eq(tenants.id, tenant.id));
+    await page.setViewportSize({ width: 375, height: 812 });
+    const checkWidth = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    await page.goto("/");
+    await page.locator('[data-cta="compare_beds"]').click();
+    await expect(page).toHaveTitle(/en famille près du Puy du Fou/);
+    const link = page.locator('.alma-guide a[href="/chambres/appt-famille-test"]');
+    await expect(link).toHaveText("Appartement N°42 - 1er étage");
+    await checkWidth();
+    const from = fd("2026-10-12");
+    const to = fd("2026-10-13");
+    await page.fill("#search-checkin", from);
+    await page.selectOption("#search-adults", "4");
+    await page.getByRole("button", { name: "Voir les tarifs pour mes dates" }).click();
+    const result = page.locator(".s-search-room").filter({ hasText: "N°42" });
+    await expect(result).toContainText("chambre fermée");
+    await expect(result).toHaveAttribute("href", new RegExp(`checkIn=${from}&checkOut=${to}&guests=4`));
+    await checkWidth();
+    await page.getByTestId("search-several-rooms").click();
+    await expect(page.getByTestId("dossier-placed")).toContainText("sur 4");
+    await page.getByTestId("dossier-add").getByRole("button").first().click();
+    await expect(page.getByTestId("dossier-room")).toHaveCount(2);
+    await page.goBack();
+    await link.click();
+    await expect(page).toHaveTitle(/Appartement N°42 · 4 personnes près du Puy du Fou/);
+    await expect(page.locator('meta[name="description"]')).toHaveCount(1);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /chambre fermée/);
+    await expect(page.locator(".alma-summary")).toContainText("15 min en voiture");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://appart-alma.fr/chambres/appt-famille-test");
+    await checkWidth();
+  } finally {
+    await db.update(tenants).set({ domain: tenant.domain, config: tenant.config }).where(eq(tenants.id, tenant.id));
+    await db.delete(rooms).where(eq(rooms.id, unit.id));
+    await pool.end();
+  }
 });

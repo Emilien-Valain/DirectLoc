@@ -1,4 +1,4 @@
-import { stayCopy, unitName } from "@/lib/stay-copy";
+import { almaBeds, stayCopy, unitName } from "@/lib/stay-copy";
 import { parisToday } from "@/lib/date-windows";
 import { notFound } from "next/navigation";
 import PublicLayout from "@/components/public/PublicLayout";
@@ -22,6 +22,18 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const copy = stayCopy(tenant, [room]);
   const label = unitName(room.name);
   const guests = `${room.capacity} personne${room.capacity > 1 ? "s" : ""}`;
+  if (copy.alma) {
+    const beds = almaBeds(room.description);
+    const shortName = label.split(" - ")[0];
+    return tenantMetadata(tenant, {
+      title: beds
+        ? `${shortName} · ${guests} près du Puy du Fou | Appart Alma`
+        : `${label} près du Puy du Fou | Appart Alma`,
+      description: metaDescription(`${label}${copy.where}. ${beds?.text ?? "À 15 min en voiture du Puy du Fou."} Tarifs et réservation en direct.`),
+      path: `/chambres/${room.slug}`,
+      image: sortedPhotos(room.photos)[0]?.url,
+    });
+  }
   return tenantMetadata(tenant, {
     title: copy.where ? `${label} · ${guests}${copy.where} — ${tenant.name}` : `${room.name} — ${tenant.name}`,
     description: metaDescription(copy.where ? `${label}${copy.where}, jusqu'à ${guests}. ${room.description || "Consultez les tarifs et disponibilités en direct."}` : room.description ?? `${room.name}, jusqu'à ${room.capacity} personne${room.capacity > 1 ? "s" : ""}, chez ${tenant.name}. Réservation en direct.`),
@@ -80,15 +92,22 @@ export default async function ChambreDetailPage({
   const jsonLd = <JsonLd data={roomJsonLd(tenant, await tenantBaseUrl(tenant), room)} />;
 
   if (config.template === "carnet") {
+    const copy = stayCopy(tenant, allRooms);
     const all = allRooms
       .map((r, index) => ({ ...r, index }))
       .filter((r) => r.id !== room.id)
       .map(withPrice);
+    // Pour une famille, privilégier les alternatives qui accueillent tout le groupe.
+    if (copy.alma) {
+      const rank = (capacity: number) => capacity >= room.capacity ? capacity - room.capacity : Infinity;
+      all.sort((a, b) => rank(a.capacity) - rank(b.capacity) || b.capacity - a.capacity);
+    }
     return (
       <PublicLayout>
         {jsonLd}
         <CarnetRoom
-          roomsLabel={stayCopy(tenant, allRooms).heading}
+          roomsLabel={copy.heading}
+          alma={copy.alma}
           room={{ ...room, minPrice }}
           index={allRooms.findIndex((r) => r.id === room.id)}
           total={allRooms.length}

@@ -1,4 +1,4 @@
-import { stayCopy } from "@/lib/stay-copy";
+import { almaBeds, stayCopy, unitName } from "@/lib/stay-copy";
 import Link from "next/link";
 import Image from "next/image";
 import type { Tenant, TenantConfig } from "@/lib/tenant-context";
@@ -186,7 +186,12 @@ export function CarnetHome({
           )}
         </div>
         <aside className="c-book">
-          <Search title="Réserver un séjour" submitLabel="Vérifier les dates" />
+          <Search alma={copy.alma} title="Réserver un séjour" submitLabel={copy.alma ? "Voir les tarifs pour mes dates" : "Vérifier les dates"} />
+          {copy.alma && totalRooms > 0 && (
+            <Link href="/chambres#couchages" className="alma-compare" data-cta="compare_beds" data-placement="home">
+              En famille ? Comparer les couchages →
+            </Link>
+          )}
         </aside>
       </section>
 
@@ -232,14 +237,14 @@ export function CarnetHome({
                     <span className="c-room-num" aria-hidden="true">
                       {num(i)}
                     </span>
-                    <span className="c-room-name">{room.name}</span>
+                    <span className="c-room-name">{copy.alma ? unitName(room.name) : room.name}</span>
                   </span>
                   {main && (
                     <span className="c-room-photo">
-                      <Image src={main.url} alt="" fill sizes="(max-width: 640px) 100vw, (max-width: 1000px) 50vw, 400px" />
+                      <Image src={main.url} alt={copy.alma ? unitName(room.name) : ""} fill sizes="(max-width: 640px) 100vw, (max-width: 1000px) 50vw, 400px" />
                     </span>
                   )}
-                  {room.description && <span className="c-room-desc">{room.description}</span>}
+                  {room.description && <span className="c-room-desc">{copy.alma ? almaBeds(room.description)?.text ?? room.description : room.description}</span>}
                   <span className="c-room-foot">
                     <span className="c-room-cap">{room.capacity} pers.</span>
                     <RoomPrice room={room} />
@@ -355,6 +360,7 @@ type OtherRoom = PublicRoom & { index: number };
 /** Page chambre en « article » : rubrique, grand numéro, titre, photos, récit à lettrine, encart Réserver. */
 export function CarnetRoom({
   roomsLabel = "Les chambres",
+  alma = false,
   room,
   index,
   total,
@@ -365,6 +371,7 @@ export function CarnetRoom({
   today,
 }: {
   roomsLabel?: string;
+  alma?: boolean;
   room: PublicRoom;
   index: number;
   total: number;
@@ -389,8 +396,14 @@ export function CarnetRoom({
           {num(index)}
         </p>
         <h1 className="s-h1 c-article-title">
-          <RoomTitle name={room.name} />
+          <RoomTitle name={alma ? unitName(room.name) : room.name} />
         </h1>
+        {alma && (
+          <p className="alma-summary">
+            Saint-Laurent-sur-Sèvre, à 15 min en voiture du Puy du Fou.{" "}
+            {almaBeds(room.description)?.text}
+          </p>
+        )}
       </header>
 
       {hasPhotos && (
@@ -422,6 +435,11 @@ export function CarnetRoom({
             </p>
           )}
           <RoomDates roomId={room.id} today={today} />
+          {alma && (
+            <Link href="/chambres#couchages" className="alma-compare" data-cta="compare_beds" data-placement="unit">
+              Comparer les couchages ou choisir plusieurs logements
+            </Link>
+          )}
         </aside>
       </div>
 
@@ -439,7 +457,7 @@ export function CarnetRoom({
         <section className="c-also" aria-labelledby="autres-chambres">
           <div className="c-head">
             <h2 id="autres-chambres" className="s-h2">
-              À lire aussi
+              {alma ? "Autres logements de la résidence" : "À lire aussi"}
             </h2>
           </div>
           <div className="c-also-grid">
@@ -450,7 +468,7 @@ export function CarnetRoom({
                 </span>
                 <span className="c-also-text">
                   <span className="c-also-name">{r.name}</span>
-                  {r.description && <span className="c-also-desc">{r.description}</span>}
+                  {r.description && <span className="c-also-desc">{alma ? almaBeds(r.description)?.text ?? r.description : r.description}</span>}
                 </span>
                 <RoomPrice room={r} />
               </Link>

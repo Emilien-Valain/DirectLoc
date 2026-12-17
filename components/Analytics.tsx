@@ -4,6 +4,18 @@ import posthog from "posthog-js";
 import { useEffect, useState } from "react";
 import "./consent.css";
 
+// Recherche volontaire uniquement. Ni dates, ni identifiant de chambre,
+// ni répartition adultes/enfants dans les propriétés de cet événement.
+export function trackAvailability(outcome: "single" | "group" | "empty" | "error") {
+  try {
+    if (posthog.__loaded && posthog.get_explicit_consent_status() === "granted") {
+      posthog.capture("availability_results", { outcome }, { send_instantly: true });
+    }
+  } catch {
+    // Une indisponibilité de la mesure ne doit pas masquer les logements disponibles.
+  }
+}
+
 type Surface = "vitrine" | "tenant_site" | "admin";
 type Consent = "pending" | "granted" | "denied";
 
