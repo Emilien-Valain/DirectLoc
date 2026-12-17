@@ -2,7 +2,7 @@ import { asRoomInfo, roomInfoVariables } from "@/lib/room-info";
 import { splitName } from "@/lib/guest-name";
 import { and, asc, count, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { bookings, payments, rooms, tenants } from "@/db/schema";
+import { bookings, payments, rooms, tenants, userTenants, users } from "@/db/schema";
 import { isUuid } from "@/lib/validation";
 import { openCheckoutDeadline } from "@/lib/checkout-window";
 import type { TenantConfig } from "@/lib/tenant-context";
@@ -207,9 +207,17 @@ export async function loadEmailContext(bookingId: string, tenantId: string) {
   ).flatMap((r) => asRoomInfo(r.info).map((i) => i.key));
 
   const [tenant] = await db
-    .select({ name: tenants.name, config: tenants.config })
+    .select({ name: tenants.name, config: tenants.config, domain: tenants.domain })
     .from(tenants)
     .where(eq(tenants.id, tenantId))
+    .limit(1);
+  // Compte de l'hôte (le premier rattaché) : Reply-To des emails voyageur sans email de contact.
+  const [account] = await db
+    .select({ email: users.email })
+    .from(userTenants)
+    .innerJoin(users, eq(users.id, userTenants.userId))
+    .where(eq(userTenants.tenantId, tenantId))
+    .orderBy(asc(userTenants.createdAt))
     .limit(1);
 
   const extraLines = await getBookingLines(booking.id);
@@ -242,6 +250,8 @@ export async function loadEmailContext(bookingId: string, tenantId: string) {
       hotelName: tenant?.name ?? "Hôtel",
       config,
       tenantId,
+      siteDomain: tenant?.domain ?? null,
+      hostAccountEmail: account?.email ?? null,
     },
   };
 }
@@ -283,6 +293,8 @@ export async function loadDossierEmailContext(bookingIds: string[], tenantId: st
       hotelName: first.hotelName,
       config: first.config,
       tenantId,
+      siteDomain: first.siteDomain,
+      hostAccountEmail: first.hostAccountEmail,
       rooms,
       totalPrice: total.toFixed(2),
     },

@@ -9,6 +9,7 @@ import { PostaleHeader } from "@/components/public/templates/Postale";
 import Analytics from "@/components/Analytics";
 import { isDemoSlug } from "@/lib/demo";
 import { LEGAL_DOC_KINDS, LEGAL_PAGES } from "@/lib/legal-documents";
+import { initials } from "@/lib/place";
 import "@/components/public/site.css";
 import "@/components/public/templates/plaque.css";
 import "@/components/public/templates/linge.css";
@@ -47,17 +48,6 @@ export function siteTemplate(config: TenantConfig) {
   return WORLDS[config.template ?? "classic"] ?? WORLDS.classic;
 }
 
-/** Initiales de la maison (monogramme / pastille) quand il n'y a pas de logo. */
-export function initials(name: string) {
-  const words = name
-    .split(/[\s'’-]+/)
-    .filter((w) => w.length > 2 || /^[A-ZÉ]/.test(w))
-    .filter((w) => !/^(le|la|les|des|du|de|l)$/i.test(w));
-  return (words.length ? words : [name])
-    .slice(0, 2)
-    .map((w) => w[0].toUpperCase())
-    .join("");
-}
 
 /** Le bloc « Nous trouver » n'existe que si l'hôte a renseigné de quoi le remplir. */
 export function hasLocation(config: TenantConfig) {

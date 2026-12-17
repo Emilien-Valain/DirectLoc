@@ -6,7 +6,9 @@ import HeroArt from "@/components/public/HeroArt";
 import LocationMap from "@/components/public/LocationMap";
 import { formatEuros } from "@/lib/utils";
 import { sortedPhotos } from "@/components/public/photos";
-import { postcodeOf } from "@/lib/place";
+import { placeLine, postcodeOf, townName } from "@/lib/place";
+
+export { placeLine, townName };
 
 /**
  * Sections publiques communes à tous les templates. Aucune ne montre de
@@ -26,18 +28,6 @@ export type PublicRoom = {
 };
 
 export { sortedPhotos };
-
-/** Dernier segment de l'adresse (« 85590 Les Epesses ») : ligne de lieu honnête. */
-export function placeLine(config: TenantConfig) {
-  const parts = (config.address ?? "").split(/\r?\n|,/).map((s) => s.trim()).filter(Boolean);
-  return parts.at(-1) ?? null;
-}
-
-/** Commune seule (« Les Epesses ») : ville déclarée, sinon fin d'adresse sans code postal. */
-export function townName(config: TenantConfig) {
-  const town = config.city ?? placeLine(config)?.replace(/^\d{5}\s*/, "");
-  return town?.trim() || null;
-}
 
 /** Code postal trouvé dans l'adresse (« 85590 »), sinon null. */
 export function postcode(config: TenantConfig) {

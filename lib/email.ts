@@ -5,6 +5,11 @@ import { emailVariables, fillTemplate, type EmailTemplateContext } from "@/lib/e
 import { icalErrorLabel } from "@/lib/ical-error-labels";
 import { htmlToText, senderName } from "@/lib/email-text";
 import { BOUNCE_LABELS, guestSubject, type BounceKind } from "@/lib/email-kinds";
+import { renderGuestEmail } from "@/lib/email/build";
+import { generalContext, stayOf } from "@/lib/email/messages";
+import type { BookingEmailData, DossierEmailData, EmailExtraLine } from "@/lib/email/types";
+
+export type { DossierEmailData, RoomEmailData } from "@/lib/email/types";
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST,
@@ -139,34 +144,6 @@ async function sendEmail({ to, subject, html, hotelName, replyTo, tenantId, atta
 
 // ─── Données de réservation communes ────────────────────────────────────────
 
-/** Ce que les messages personnalisés peuvent citer en plus du séjour ({voyageurs}, {lits}…). */
-type MessageContext = {
-  guestFirstName?: string;
-  roomInfo?: Record<string, string>;
-  guestCount?: number;
-  roomCapacity?: number;
-  roomBeds?: number | null;
-  /** Message propre à la chambre (rooms.email_message). */
-  roomMessage?: string | null;
-};
-
-type BookingEmailData = MessageContext & {
-  guestName: string;
-  guestEmail: string;
-  roomName: string;
-  checkIn: Date;
-  checkOut: Date;
-  nights: number;
-  totalPrice: string;
-  /** Lignes d'Extras (ADR-0010), déjà incluses dans `totalPrice`. */
-  extras?: EmailExtraLine[];
-  hotelName: string;
-  config?: TenantConfig;
-  tenantId: string;
-};
-
-type EmailExtraLine = { label: string; quantity: number; unitPrice: number; total: number };
-
 const euros = (n: number) => n.toFixed(2).replace(".", ",");
 
 /** Une ligne de tableau par Extra (libellé échappé : saisi par l'hôte). */
@@ -231,59 +208,6 @@ function renderCustomMessage(
 
 // ─── Données d'un Dossier (ADR-0012) : un email pour toutes ses chambres ─────
 
-/** Une chambre du Dossier telle que l'email l'affiche. */
-export type RoomEmailData = MessageContext & {
-  roomName: string;
-  /** Prix de la chambre, options incluses (« 270.00 »). */
-  totalPrice: string;
-  extras?: EmailExtraLine[];
-};
-
-/** Ce qu'un email par Dossier affiche : le séjour commun + une entrée par chambre non annulée. */
-export type DossierEmailData = {
-  guestName: string;
-  guestFirstName?: string;
-  guestEmail: string;
-  checkIn: Date;
-  checkOut: Date;
-  nights: number;
-  hotelName: string;
-  config?: TenantConfig;
-  tenantId: string;
-  rooms: RoomEmailData[];
-  /** Somme des chambres listées. */
-  totalPrice: string;
-};
-
-const stayOf = (d: DossierEmailData) => ({
-  guestName: d.guestName,
-  guestFirstName: d.guestFirstName,
-  checkIn: d.checkIn,
-  checkOut: d.checkOut,
-  nights: d.nights,
-  hotelName: d.hotelName,
-  config: d.config,
-});
-
-/** Contexte des messages généraux de l'hôte : une chambre = comme avant ; plusieurs = noms joints, personnes et lits additionnés. */
-function generalContext(d: DossierEmailData) {
-  if (d.rooms.length === 1) return { ...stayOf(d), ...d.rooms[0] };
-  const sum = (f: (r: RoomEmailData) => number | null | undefined) =>
-    d.rooms.every((r) => f(r) != null) ? d.rooms.reduce((a, r) => a + (f(r) as number), 0) : undefined;
-  // Infos pratiques : pour chaque clé, la première valeur renseignée (les messages de chambre voient les leurs).
-  const roomInfo: Record<string, string> = {};
-  for (const r of d.rooms) for (const [k, v] of Object.entries(r.roomInfo ?? {})) if (v && !roomInfo[k]) roomInfo[k] = v;
-  for (const r of d.rooms) for (const k of Object.keys(r.roomInfo ?? {})) roomInfo[k] ??= "";
-  return {
-    ...stayOf(d),
-    roomName: d.rooms.map((r) => r.roomName).join(", "),
-    guestCount: sum((r) => r.guestCount),
-    roomCapacity: sum((r) => r.roomCapacity),
-    roomBeds: sum((r) => r.roomBeds) ?? null,
-    roomInfo,
-  };
-}
-
 /** Message propre à chaque chambre, avec les variables de CETTE chambre. */
 const renderRoomMessages = (d: DossierEmailData) =>
   d.rooms.map((r) => renderCustomMessage(r.roomMessage, { ...stayOf(d), ...r })).join("");
@@ -328,28 +252,20 @@ function renderDossierSummary(d: DossierEmailData, totalLabel = "Total pay&eacut
 // ─── 1. Confirmation de réservation (client) ────────────────────────────────
 
 export async function sendBookingConfirmation(data: DossierEmailData & { confirmationMessage?: string }) {
-  const { guestName, guestEmail, hotelName, config, confirmationMessage } = data;
-
-  const customMessage = renderCustomMessage(confirmationMessage, generalContext(data)) + renderRoomMessages(data);
-
-  const body = `
-<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">R&eacute;servation confirm&eacute;e</h2>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Votre r&eacute;servation &agrave; <strong>${escapeHtml(hotelName)}</strong> est confirm&eacute;e. Voici le r&eacute;capitulatif :</p>
-${renderDossierSummary(data)}
-${customMessage}
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Nous avons h&acirc;te de vous accueillir !</p>`;
-
-  const html = renderEmailLayout({ hotelName, config }, body);
-
+  const { subject, html } = renderGuestEmail("confirmation", data);
   await sendEmail({
     tenantId: data.tenantId ?? null,
-    to: guestEmail,
-    subject: guestSubject.confirmation(hotelName),
+    to: data.guestEmail,
+    subject,
     html,
-    hotelName,
-    replyTo: config?.email,
+    hotelName: data.hotelName,
+    replyTo: guestReplyTo(data),
   });
+}
+
+/** Reply-To des emails voyageur : toujours l'hôte (« Répondez simplement à cet email »). */
+function guestReplyTo(d: Pick<DossierEmailData, "config" | "hostAccountEmail">): string | undefined {
+  return d.config?.email?.trim() || d.hostAccountEmail || undefined;
 }
 
 // ─── 1b. Séjour modifié par l'établissement (client) ───────────────────────

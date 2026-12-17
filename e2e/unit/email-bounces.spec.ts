@@ -213,7 +213,9 @@ test("renvoi de chaque email refusé (état actuel du Dossier), « traité », i
       expect(m.raw).toMatch(/multipart\/alternative/);
       expect(mailPlainText(m)).not.toMatch(/<(table|td|p|h2|div)[\s>]/);
       expect(mailPlainText(m)).toContain("Réservation confirmée");
-      expect(mailBody(m)).toContain("Voyageur &lt;b&gt;conf&lt;/b&gt;");
+      // Confirmation : salué par son prénom (« À …, Voyageur. ») ; le reste du nom piégé n'est jamais interprété.
+      expect(mailBody(m)).toMatch(/Voyageur(\.| &lt;b&gt;conf&lt;\/b&gt;)/);
+      expect(mailBody(m)).not.toContain("<b>conf</b>");
     }
 
     // Renvoi réussi = refus supprimé ; échec = refus conservé.

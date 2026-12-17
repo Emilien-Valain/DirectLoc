@@ -4,7 +4,7 @@ import fs from "fs";
 import path from "path";
 import { Pool } from "pg";
 import { startSmtpSink } from "../helpers/smtp-sink";
-import { mailBody, mailSubject } from "../helpers/mail-body";
+import { mailBody, mailPlainText, mailSubject } from "../helpers/mail-body";
 import { confirmDialog } from "../helpers/confirm";
 
 /**
@@ -165,11 +165,18 @@ test.describe("Emails par Dossier", () => {
       await expect.poll(() => notifications().length).toBe(admins.length);
 
       const body = mailBody(confirmations()[0]);
-      expect(body).toContain(NAME_A);
-      expect(body).toContain(NAME_B);
-      expect(body).toContain("270.00 &euro;");
-      expect(body).toContain("150.50 &euro;");
-      expect(body).toContain("420.50 &euro;"); // total = somme des chambres
+      const text = mailPlainText(confirmations()[0]) ?? "";
+      expect(text).toContain(`${NAME_A} · 2 pers. : 270,00 €`);
+      expect(text).toContain(`${NAME_B} · 3 pers. : 150,50 €`);
+      expect(text).toContain("Total payé : 420,50 €"); // total = somme des chambres
+      // Reply-To : l'hôte (email de contact, sinon son compte) — « Répondez simplement à cet email ».
+      const contact = (await pool.query("SELECT config->>'email' AS email FROM tenants WHERE id = $1", [ctx.tenantId])).rows[0].email as string | null;
+      const replyTo = /^Reply-To: (.+)$/im.exec(confirmations()[0].raw)?.[1].trim();
+      const account = (
+        await pool.query("SELECT u.email FROM user_tenants ut JOIN users u ON u.id = ut.user_id WHERE ut.tenant_id = $1 ORDER BY ut.created_at LIMIT 1", [ctx.tenantId])
+      ).rows[0]?.email as string | undefined;
+      expect(replyTo).toBe(contact || account);
+      expect(text).toContain("Une question ? Répondez simplement à cet email");
       // Message de chaque chambre avec SES variables.
       expect(body).toContain(`Chambre ${NAME_A} : 2 lits pour 2 pers.`);
       expect(body).toContain("Message &lt;i&gt;B&lt;/i&gt; pour &lt;script&gt;alert(1)&lt;/script&gt;");
@@ -194,7 +201,7 @@ test.describe("Emails par Dossier", () => {
     }
   });
 
-  test("une seule chambre : l'email de confirmation garde son contenu (ligne « Chambre », pas de liste)", async ({ request }) => {
+  test("une seule chambre : la chambre et son prix, sans numéro, total = la chambre", async ({ request }) => {
     const sessionId = `cs_dmail_one_${STAMP}`;
     const { dossierId } = await insertDossier({
       rooms: [{ roomId: roomA, total: "300.00", guests: 2 }],
@@ -212,9 +219,9 @@ test.describe("Emails par Dossier", () => {
       await expect.poll(() => confirmations().length).toBe(1);
       await expect.poll(() => notifications().length).toBe(admins.length);
       const body = mailBody(confirmations()[0]);
-      expect(body).toContain("Chambre</td>");
-      expect(body).toContain(NAME_A);
-      expect(body).toContain("300.00 &euro;");
+      const text = mailPlainText(confirmations()[0]) ?? "";
+      expect(text).toContain(`${NAME_A} · 2 pers. : 300,00 €`); // une chambre : pas de numéro
+      expect(text).toContain("Total payé : 300,00 €");
       expect(body).not.toContain(NAME_B);
       expect(body).toContain(`Chambre ${NAME_A} : 2 lits pour 2 pers.`);
     } finally {
@@ -449,7 +456,7 @@ test.describe("Emails par Dossier", () => {
       const body = mailBody(confirmations()[0]);
       expect(body).toContain(NAME_A);
       expect(body).toContain(NAME_B);
-      expect(body).toContain("420.50 &euro;");
+      expect(mailPlainText(confirmations()[0]) ?? "").toContain("Total payé : 420,50 €");
       expect(body).not.toContain("<script>alert(1)</script>");
       expect(dialog).toBe(false);
       // Pas d'alerte admin : seul le voyageur reçoit le renvoi.

@@ -49,3 +49,6 @@ playwright-report/
 /.impeccable/mocks/
 /.impeccable/critique/
 /.impeccable/review/
+
+# Exemples d'emails rendus localement (scripts/render-emails.ts)
+/.email-samples/
