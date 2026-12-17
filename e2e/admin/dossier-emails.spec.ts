@@ -188,7 +188,7 @@ test.describe("Emails par Dossier", () => {
       const admin = mailBody(notifications()[0]);
       expect(admin).toContain(NAME_A);
       expect(admin).toContain(NAME_B);
-      expect(admin).toContain("420.50 &euro;");
+      expect(admin).toContain("420,50 €");
       expect(admin).not.toContain("<script>alert(1)</script>");
 
       // Re-livraison Stripe : rien de plus.

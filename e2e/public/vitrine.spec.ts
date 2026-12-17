@@ -202,7 +202,7 @@ test.describe("Site vitrine — formulaire de rappel", () => {
     const sink = await startSmtpSink();
     try {
       await page.goto(`${VITRINE}/`);
-      await form(page).getByLabel("Nom").fill("Robot");
+      await form(page).getByLabel("Nom").fill("Spambot");
       await form(page).getByLabel("Téléphone").fill("06 12 34 56 78");
       await form(page).locator('input[name="website"]').fill("http://spam.example", { force: true });
       await form(page).getByRole("button", { name: "Être rappelé" }).click();
@@ -217,7 +217,7 @@ test.describe("Site vitrine — formulaire de rappel", () => {
       await expect(form(page).getByRole("status")).toContainText("C'est noté");
       await expect.poll(() => sink.mails.some((m) => m.raw.includes("Temoin"))).toBe(true);
       expect(sink.mails).toHaveLength(1);
-      expect(sink.mails[0].raw).not.toContain("Robot");
+      expect(sink.mails[0].raw).not.toContain("Spambot"); // pas « Robot » : la pile de polices cite Roboto
     } finally {
       await sink.stop();
     }
