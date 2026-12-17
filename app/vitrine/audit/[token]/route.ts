@@ -1,4 +1,5 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { renderAudit } from "@/lib/audit-view";
+import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -13,6 +14,19 @@ const fields = z.object({
   observation: z.string().min(5).max(700),
   actions: z.array(z.string().trim().min(5).max(900)).min(1).max(5),
   example: z.string().max(800),
+  report: z.object({
+    shots: z.array(z.object({
+      jpeg: z.string().max(220000).base64().startsWith("/9j/"),
+      caption: z.string().min(1).max(400),
+    }).strict()).max(2),
+    seo: z.array(z.string().max(650)).min(1).max(5),
+    choices: z.array(z.string().max(180)).min(1).max(8),
+    scenario: z.string().max(650),
+    caseText: z.string().max(650),
+    assumption: z.string().max(650),
+    price: z.number().min(0.01).max(100000),
+    units: z.number().int().min(1).max(1000),
+  }).strict().optional(),
 }).strict();
 type Context = { params: Promise<{ token: string }> };
 const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow, noarchive", "Referrer-Policy": "no-referrer" };
@@ -31,7 +45,7 @@ export async function PUT(request: Request, ctx: Context) {
   const file = await filename(ctx);
   if (!file || !allowed(request)) return missing();
   const raw = await request.text();
-  if (raw.length > 10000) return new Response(null, { status: 413 });
+  if (raw.length > 500000) return new Response(null, { status: 413 });
   let input: unknown;
   try { input = JSON.parse(raw); } catch { return new Response(null, { status: 400 }); }
   const result = fields.safeParse(input);
@@ -67,6 +81,16 @@ export async function GET(_request: Request, ctx: Context) {
   if (data.expires <= Date.now()) {
     await unlink(file).catch(() => {});
     return missing();
+  }
+  if (data.report) {
+    const nonce = randomBytes(18).toString("base64");
+    return new Response(renderAudit({ ...data, report: data.report }, nonce), {
+      headers: {
+        ...headers,
+        "Content-Type": "text/html; charset=utf-8",
+        "Content-Security-Policy": `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'`,
+      },
+    });
   }
   const site = new URL(data.source);
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">

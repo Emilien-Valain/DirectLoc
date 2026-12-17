@@ -23,3 +23,37 @@ test("Audit privé, publication contrôlée et révocation", async ({ request })
   }
   expect((await request.get(url)).status()).toBe(404);
 });
+
+test("Diagnostic enrichi, données publiques strictes, maquette et seuil net", async ({ request, page }) => {
+  const url = "http://directloc.localhost:3001/audit/" + randomBytes(24).toString("hex");
+  const headers = { Authorization: "Bearer " + process.env.AUDIT_PUBLISH_KEY };
+  const report = { shots: [], choices: ["Gîte A", "Gîte B"], seo: ["<script>intrus</script>"],
+    scenario: "Parcours test", caseText: "Un exemple", assumption: "Valeurs fictives", price: 300, units: 2 };
+  const data = { name: "Les Gîtes", town: "Test", source: "https://example.org/", date: "2026-12-17",
+    observation: "Des dates à consulter.", actions: ["Choisir les dates."], example: "Exemple", report };
+  for (const invalid of [{ notes: "privé" }, { shots: [{ jpeg: "not-an-image", caption: "Test" }] }]) {
+    expect((await request.put(url, { headers, data: { ...data, report: { ...report, ...invalid } } })).status()).toBe(400);
+  }
+  expect((await request.put(url, { data, headers })).status()).toBe(201);
+  try {
+    const res = await page.goto(url);
+    expect(res?.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+    await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveAttribute("content", /script-src 'nonce-/);
+    await expect(page.locator("script")).toHaveCount(1);
+    await expect(page.locator("#result")).toContainText("22 séjour");
+    await page.locator("#fee").fill("0");
+    await expect(page.locator("#result")).toContainText("Aucun seuil");
+    await page.locator("#fee").fill("20");
+    await page.locator("#discount").fill("4");
+    await expect(page.locator("#result")).toContainText("17 séjour");
+    await page.locator("#stay").selectOption("Gîte B");
+    await page.locator("#ask").click();
+    await expect(page.locator("#trial")).toContainText("Gîte B");
+    await page.locator("#show").click();
+    await expect(page.locator("#trial")).toContainText("300 €");
+    await page.setViewportSize({ width: 360, height: 780 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  } finally {
+    expect((await request.delete(url, { headers })).status()).toBe(204);
+  }
+});
