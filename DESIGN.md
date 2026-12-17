@@ -543,6 +543,13 @@ Guest sites belong to the host, not to DirectLoc. The worlds share one markup (L
 
 **The No Invented Content Rule.** A public block renders only from host data. No story, stats, gallery, location block or « Nous trouver » nav link appears without the fields that fill it, and nothing is ever filled with sample text.
 
+### Guest emails
+Each guest email is drawn in the world of the host's site template (ADR-0015): one file per world in `lib/email/worlds/`, the content of the ten emails written once in `lib/email/content.ts`. Samples of every email in every world: `npx tsx scripts/render-emails.ts` → `.email-samples/`.
+- **Host colour per world** (precomputed to hex, same bounds as the site, checked by a unit test against the stylesheets): Plaque enamel L ≤ 0.42, wall = secondary L ≥ 0.85, C ≤ 0.04 then 45 % toward #D3CDBF; Linge stripe L ≤ 0.50 (titles and prices −0.1 L), linen 50 % toward #D6D4CC; Affiche band L ≤ 0.36, sky = secondary L ≥ 0.80; Classique brand L ≤ 0.42; Carnet and Guide accent L ≤ 0.48, C ≤ 0.16; Carte postale accent L ≤ 0.47, C ≤ 0.16 (button and postmark stay stamp red #C23B26); Défilant ignores the host colour.
+- **Fonts:** system stacks only (`FONTS` in `lib/email/html.ts`): condensed (Impact / Arial Narrow) for the Plaque, Affiche and Défilant display, Georgia for the serif worlds, Arial Black for the Linge, Helvetica for the Guide, Verdana for the Plaque body, Franklin Gothic for the Affiche. Capitals come from `text-transform`, never typed in capitals.
+- **Shared structure:** header in the world's look (town line only when the address gives one; the Carte postale greets the town, or the house name), eyebrow, title (« À vendredi, Claire. » — the weekday alone within 7 days, weekday and date beyond), lead, recap (rooms, extras, « Total payé » only when paid online, otherwise « Total du séjour »), the host's messages with their variables and line breaks, practical facts, at most one button, « Une question ? Répondez simplement à cet email » (Reply-To = the host), footer with address, site and « Propulsé par DirectLoc ».
+- **Deliverability rules:** no web font, no external resource, at most one image (host logo in Linge and Classique, https only), tables + inline styles, `color-scheme: light only` with an explicit `bgcolor` under every text, a clean text version with no orphan « : », under 100 KB.
+
 ## Do's and Don'ts
 
 ### Do:
