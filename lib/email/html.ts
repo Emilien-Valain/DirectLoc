@@ -49,3 +49,12 @@ export const FONTS = {
   verdana: "Verdana, Tahoma, 'DejaVu Sans', 'Segoe UI', sans-serif",
   franklin: "'Franklin Gothic Medium', 'Franklin Gothic Book', 'Libre Franklin', Arial, sans-serif",
 } as const;
+
+/**
+ * Logo de l'hôte (seule image autorisée, Linge et Classique) : URL absolue https seulement
+ * (un chemin relatif serait cassé dans une boîte mail). Sinon null : le monde affiche les initiales.
+ */
+export function logoImg(url: string | null, alt: string, height: number): string | null {
+  if (!url || !/^https:\/\/[^\s"<>]+$/i.test(url)) return null;
+  return `<img src="${escapeHtml(url)}" alt="${escapeHtml(alt)}" height="${height}" style="display:block;height:${height}px;width:auto;max-width:220px;border:0;margin:0 auto;">`;
+}

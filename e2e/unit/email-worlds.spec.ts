@@ -4,6 +4,7 @@ import { guestReplyTo, renderGuestEmail, type GuestEmailInputs, type RenderedKin
 import { arrivalDay, stayRange } from "@/lib/email/format";
 import { guestSubject } from "@/lib/email-kinds";
 import { EMAIL_WORLDS, worldFor } from "@/lib/email/worlds";
+import { applyHostRule } from "@/lib/email/world";
 import { TEMPLATE_NAMES, type TenantConfig } from "@/lib/tenant-context";
 import type { DossierEmailData } from "@/lib/email/types";
 
@@ -315,5 +316,106 @@ test.describe("Les 10 emails voyageur", () => {
     expect(guestReplyTo({ config: { email: " contact@h.fr " }, hostAccountEmail: "compte@h.fr" })).toBe("contact@h.fr");
     expect(guestReplyTo({ config: {}, hostAccountEmail: "compte@h.fr" })).toBe("compte@h.fr");
     expect(guestReplyTo({ config: { email: "  " }, hostAccountEmail: null })).toBeUndefined();
+  });
+});
+
+// ─── Les 8 mondes (issue emails-voyageur/03) ─────────────────────────────────
+
+/** Les couleurs résolues d'un monde (palette exposée sur le monde). */
+const palette = (template: TenantConfig["template"], c: TenantConfig = {}) =>
+  EMAIL_WORLDS[template!].resolve({ ...c, template }) as unknown as Record<string, string>;
+
+test.describe("Les 8 mondes email", () => {
+  test("couleur de l'hôte par défaut → hex de la SPEC (tableau « Couleur de l'hôte par monde »)", () => {
+    const spec: Record<string, Record<string, string>> = {
+      classic: { enamel: "#1F3B7A", wall: "#D5D0C2" },
+      boutique: { stripe: "#AA3234", linen: "#DCD9D0" },
+      affiche: { band: "#1F3B57", sky: "#F2B33D" },
+      standard: { brand: "#27593D" },
+      carnet: { accent: "#2F6B47" },
+      guide: { accent: "#2F6B47" },
+      defilant: {},
+      postale: { accent: "#2D6945" },
+    };
+    for (const t of TEMPLATE_NAMES) {
+      const rules = EMAIL_WORLDS[t].hostColors;
+      expect(Object.keys(rules).sort(), t).toEqual(Object.keys(spec[t]).sort());
+      for (const [k, rule] of Object.entries(rules)) expect(applyHostRule(rule, {}), `${t}.${k}`).toBe(spec[t][k]);
+    }
+    expect(palette("boutique").deep).toBe("#880818"); // titres et prix du Linge : −0,1 L
+  });
+
+  test("couleur de l'hôte très claire et très saturée : les textes posés dessus restent lisibles (≥ 4,5:1)", () => {
+    // [template, fond, texte] : couleurs lues dans la palette résolue (nom de clé) ou fixes (#…).
+    const pairs: [TenantConfig["template"], string, string][] = [
+      ["classic", "enamel", "white"],
+      ["boutique", "stripe", "#FFFFFF"],
+      ["boutique", "page", "deep"],
+      ["affiche", "band", "paper"],
+      ["affiche", "sky", "band"],
+      ["standard", "brand", "#FFFFFF"],
+      ["carnet", "accent", "#FFFFFF"],
+      ["carnet", "page", "accent"],
+      ["guide", "accent", "#FFFFFF"],
+      ["postale", "page", "accent"],
+    ];
+    for (const color of ["#FFFF00", "#00FFFF", "#FFC0CB", "#FFFFFF"]) {
+      for (const [t, bg, fg] of pairs) {
+        const p = palette(t, { primaryColor: color, secondaryColor: color });
+        const c = (x: string) => (x.startsWith("#") ? x : p[x]);
+        expect(contrast(c(bg), c(fg)), `${t} ${bg}/${fg} avec ${color}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  test("Défilant : la couleur de l'hôte est ignorée (comme sur le site)", () => {
+    const html = (primaryColor: string) => confirm({ config: { ...config, template: "defilant", primaryColor, secondaryColor: primaryColor } }).html;
+    expect(html("#FF0000")).toBe(html("#0000FF"));
+  });
+
+  test("chaque monde a son propre rendu (aucun ne retombe sur la Plaque)", () => {
+    const htmls = TEMPLATE_NAMES.map((template) => confirm({ config: { ...config, template } }).html);
+    expect(new Set(htmls).size).toBe(TEMPLATE_NAMES.length);
+  });
+
+  test("Carte postale : « Bons baisers » accordé à la ville ; sans ville, le nom de l'établissement", () => {
+    const text = (address?: string) =>
+      confirm({ config: { ...config, template: "postale", address } }).text.replace(/\s+/g, " ");
+    expect(text("3 rue du Port, 72000 Le Mans")).toContain("Bons baisers du Mans");
+    expect(text("Lieu-dit la Gare, 85590 Les Epesses")).toContain("Bons baisers des Epesses");
+    expect(text("8 bd Foch, 49000 Angers")).toContain("Bons baisers d’ Angers");
+    const none = text(undefined);
+    expect(none).toContain("Bons baisers de La Maison des Tilleuls");
+    // Le nom n'est pas répété sous le lieu quand il EST le lieu.
+    expect(none).not.toContain("La Maison des Tilleuls La Maison des Tilleuls");
+  });
+
+  test("Carte postale et Carnet : cachet et sur-titre sans « : » orphelin (remerciement, annulation, confirmation)", () => {
+    for (const template of ["postale", "carnet"] as const) {
+      const c = { ...config, template };
+      for (const kind of Object.keys(ALL) as RenderedKind[]) {
+        const { html, text } = render(kind, { config: c } as never);
+        expectDeliverable(html, text);
+      }
+    }
+  });
+
+  test("logo : à la place des initiales dans Linge et Classique seulement ; jamais une URL non https", () => {
+    const logoUrl = "https://maison-tilleuls.fr/logo.png";
+    for (const template of TEMPLATE_NAMES) {
+      const { html, text } = confirm({ config: { ...config, template, logoUrl } });
+      const imgs = html.match(/<img\b[^>]*>/g) ?? [];
+      expectDeliverable(html, text);
+      if (template === "boutique" || template === "standard") {
+        expect(imgs, template).toHaveLength(1);
+        expect(imgs[0]).toContain('alt="La Maison des Tilleuls"');
+        expect(html).not.toContain(">MT<");
+      } else expect(imgs, template).toHaveLength(0);
+    }
+    for (const bad of ["/uploads/logo.png", "http://x.fr/l.png", 'https://x.fr/"><script>']) {
+      const { html } = confirm({ config: { ...config, template: "standard", logoUrl: bad } });
+      expect(html, bad).not.toContain("<img");
+      expect(html).toContain(">MT<");
+    }
   });
 });

@@ -4,18 +4,24 @@
  */
 import type { TemplateName, TenantConfig } from "@/lib/tenant-context";
 import type { EmailWorld, World } from "@/lib/email/world";
+import { affiche } from "@/lib/email/worlds/affiche";
+import { carnet } from "@/lib/email/worlds/carnet";
+import { defilant } from "@/lib/email/worlds/defilant";
+import { guide } from "@/lib/email/worlds/guide";
+import { linge } from "@/lib/email/worlds/linge";
 import { plaque } from "@/lib/email/worlds/plaque";
+import { postale } from "@/lib/email/worlds/postale";
+import { standard } from "@/lib/email/worlds/standard";
 
-// TODO(emails-voyageur 03) : un monde par template ; d'ici là, tous rendent la Plaque.
 export const EMAIL_WORLDS: Record<TemplateName, EmailWorld> = {
   classic: plaque,
-  boutique: plaque,
-  affiche: plaque,
-  standard: plaque,
-  carnet: plaque,
-  guide: plaque,
-  defilant: plaque,
-  postale: plaque,
+  boutique: linge,
+  affiche,
+  standard,
+  carnet,
+  guide,
+  defilant,
+  postale,
 };
 
 /** Le monde du template de l'hôte, couleurs bornées ; clé inconnue → Plaque (comme le site). */
