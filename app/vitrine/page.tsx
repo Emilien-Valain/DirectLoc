@@ -128,9 +128,9 @@ export default async function VitrinePage() {
           </ul>
         </nav>
         <div className="alm-pitch">
-          <h1>Votre hébergement,<br /><span>réservable en direct.</span></h1>
+          <h1>Votre gîte,<br /><span>réservable en direct.</span></h1>
           <p className="alm-lede">
-            Donnez à vos habitués un lien pour réserver votre gîte ou votre chambre d’hôtes.
+            Un site de réservation directe pour votre gîte ou votre chambre d’hôtes, à votre nom.
             En Vendée Bocage, on installe votre site avec vous. DirectLoc prend 0 € de commission par réservation.
           </p>
           <div className="alm-cover-actions">
@@ -228,8 +228,7 @@ export default async function VitrinePage() {
               vous renvoient leurs voyageurs de la même façon.
             </p>
             <p className="alm-intro">
-              Les articles du réseau, publiés sur directloc.app (« Où dormir près du Puy du Fou », « Gîte de groupe en Vendée »…),
-              renvoient vers le site de chaque hébergeur, à son propre nom de domaine.
+              Chaque voisin reçoit les réservations sur son propre site. Les suggestions dépendent des hébergements disponibles dans le réseau à ces dates.
             </p>
           </div>
           <div className="alm-slip" aria-label="Exemple : message affiché au voyageur quand le gîte est complet">

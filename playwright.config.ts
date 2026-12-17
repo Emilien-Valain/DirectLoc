@@ -7,6 +7,7 @@ import { config } from "dotenv";
 config({ path: ".env.test" });
 // Le webServer et les tests (cron) doivent partager le même secret.
 process.env.CRON_SECRET ??= "test-cron-secret-for-playwright";
+process.env.AUDIT_PUBLISH_KEY = "local-playwright-audit-test-key-0001";
 process.env.STRIPE_CONNECT_WEBHOOK_SECRET ??= "whsec_test_connect_for_playwright";
 process.env.RESEND_WEBHOOK_SECRET ??= "whsec_" + Buffer.from("resend-webhook-secret-playwright").toString("base64");
 

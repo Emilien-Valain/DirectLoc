@@ -35,7 +35,7 @@ export async function tenantBaseUrl(tenant: Tenant): Promise<string> {
  */
 export async function tenantMetadata(
   tenant: Tenant,
-  { title, description, path, image }: { title: string; description?: string; path: string; image?: string },
+  { title, description, path, image, empty }: { title: string; description?: string; path: string; image?: string; empty?: boolean },
 ): Promise<Metadata> {
   const base = await tenantBaseUrl(tenant);
   const config = (tenant.config ?? {}) as TenantConfig;
@@ -47,7 +47,7 @@ export async function tenantMetadata(
     ...(icons ? { icons } : {}),
     ...(verification ? { verification: { google: verification } } : {}),
     // Hôtel démo : contenu fictif remis à zéro chaque nuit, à ne pas indexer.
-    ...(isDemoSlug(tenant.slug) ? { robots: { index: false, follow: false } } : {}),
+    ...(isDemoSlug(tenant.slug) ? { robots: { index: false, follow: false } } : empty ? { robots: { index: false, follow: true } } : {}),
     title,
     description,
     alternates: { canonical: path },
@@ -75,7 +75,7 @@ export function lodgingJsonLd(tenant: Tenant, base: string) {
     url: `${base}/`,
     description: config.heroSubtitle ?? config.storyText,
     image: images.length ? images.map((u) => `${base}${u}`) : undefined,
-    address: config.address,
+    address: config.city ? { "@type": "PostalAddress", addressLocality: config.city, streetAddress: config.address } : config.address,
     telephone: config.phone,
     email: config.email,
     geo:

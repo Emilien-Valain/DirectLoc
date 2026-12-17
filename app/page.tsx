@@ -1,3 +1,4 @@
+import { stayCopy } from "@/lib/stay-copy";
 import PublicLayout, { hasLocation } from "@/components/public/PublicLayout";
 import { HomeHero, HomeStory, HomeStats, HomeGallery, HomeLocation } from "@/components/public/Site";
 import { requireTenant } from "@/lib/tenant-context";
@@ -14,9 +15,12 @@ import { PostaleHome } from "@/components/public/templates/Postale";
 export async function generateMetadata() {
   const tenant = await requireTenant();
   const config = (tenant.config ?? {}) as TenantConfig;
+  const rooms = await getRoomsPublic(tenant.id);
+  const copy = stayCopy(tenant, rooms);
   return tenantMetadata(tenant, {
-    title: `${tenant.name} — réservation en direct`,
-    description: metaDescription(config.heroSubtitle ?? config.storyText ?? `Réservez votre séjour chez ${tenant.name} directement auprès de l'hôte.`),
+    empty: !rooms.length,
+    title: copy.title,
+    description: metaDescription(copy.alma ? copy.description : [config.heroSubtitle || config.storyText, copy.description].filter(Boolean).join(' ')),
     path: "/",
     image: config.heroPhoto?.url,
   });

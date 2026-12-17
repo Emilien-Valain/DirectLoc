@@ -15,7 +15,7 @@ const LONG_DESC = `${XSS} ${"Belle chambre lumineuse avec vue sur le bocage. ".r
 test.describe("SEO — métadonnées des pages publiques", () => {
   test("accueil : titre au nom de l'hôte, canonical et og:url", async ({ page }) => {
     await page.goto("/");
-    await expect(page).toHaveTitle("Hôtel Test — réservation en direct");
+    await expect(page).toHaveTitle("Hôtel Test – Chambres à Bonnieux");
     const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
     expect(canonical).toMatch(/^https?:\/\/[^/]+\/?$/);
     expect(await page.locator('meta[name="description"]').getAttribute("content")).toBeTruthy();
@@ -25,13 +25,13 @@ test.describe("SEO — métadonnées des pages publiques", () => {
 
   test("liste des chambres : titre et canonical /chambres", async ({ page }) => {
     await page.goto("/chambres");
-    await expect(page).toHaveTitle("Nos chambres — Hôtel Test");
+    await expect(page).toHaveTitle("Nos chambres à Bonnieux — Hôtel Test");
     expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toMatch(/\/chambres$/);
   });
 
   test("chambre sans description : titre et description de repli", async ({ page }) => {
     await page.goto("/chambres/chambre-api-test");
-    await expect(page).toHaveTitle("Chambre API Test — Hôtel Test");
+    await expect(page).toHaveTitle("Chambre API Test · 2 personnes à Bonnieux — Hôtel Test");
     expect(await page.locator('meta[name="description"]').getAttribute("content")).toContain("jusqu'à 2 personnes");
     expect(await page.locator('link[rel="canonical"]').getAttribute("href")).toMatch(/\/chambres\/chambre-api-test$/);
   });
@@ -113,7 +113,7 @@ test.describe("SEO — description longue et injection", () => {
     let dialog = false;
     page.on("dialog", () => { dialog = true; });
     await page.goto("/chambres/chambre-seo-test");
-    await expect(page).toHaveTitle(`Seo ${XSS} — Hôtel Test`);
+    await expect(page).toHaveTitle(`Seo ${XSS} · 1 personne à Bonnieux — Hôtel Test`);
     const desc = (await page.locator('meta[name="description"]').getAttribute("content"))!;
     expect(desc.length).toBeLessThanOrEqual(160);
     expect(desc.endsWith("…")).toBe(true);

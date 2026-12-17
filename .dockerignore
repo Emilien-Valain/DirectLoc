@@ -8,3 +8,9 @@ e2e
 .env
 .env.local
 .env.test
+
+# Données et outils de prospection locaux
+scripts/prospection/
+reports/
+research_notes/
+scripts/directloc-local/

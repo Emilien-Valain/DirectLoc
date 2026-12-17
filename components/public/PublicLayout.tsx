@@ -1,3 +1,4 @@
+import { stayCopy } from "@/lib/stay-copy";
 import Link from "next/link";
 import { requireTenant } from "@/lib/tenant-context";
 import type { Tenant, TenantConfig } from "@/lib/tenant-context";
@@ -88,7 +89,7 @@ function SiteShell({
         </p>
       )}
       {world.tpl === "carnet" ? (
-        <CarnetHeader name={tenant.name} config={config} showLocation={showLocation} />
+        <CarnetHeader roomsLabel={stayCopy(tenant, []).alma ? "Logements" : "Chambres"} name={tenant.name} config={config} showLocation={showLocation} />
       ) : world.tpl === "guide" ? (
         <GuideHeader name={tenant.name} config={config} showLocation={showLocation} />
       ) : world.tpl === "defilant" ? (

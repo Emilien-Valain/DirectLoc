@@ -10,9 +10,9 @@ const display = Big_Shoulders({ variable: "--alm-display", subsets: ["latin"], w
 const serif = Source_Serif_4({ variable: "--alm-serif", subsets: ["latin"], style: ["normal", "italic"] });
 const ui = Archivo({ variable: "--alm-ui", subsets: ["latin"], weight: ["500", "600", "700"] });
 
-const TITLE = "DirectLoc — votre site de réservation, zéro commission";
+const TITLE = "Site de réservation directe pour gîtes en Vendée | DirectLoc";
 const DESCRIPTION =
-  "Un site de réservation à votre nom pour gîte ou chambre d'hôtes : zéro commission, calendriers Airbnb et Booking synchronisés, installé depuis la Vendée.";
+  "Gîtes et chambres d’hôtes en Vendée, recevez vos réservations sur votre site. Installation avec Émilien, paiement en ligne et iCal dès 39 €/mois.";
 
 // metadataBase : les canonicals et images relatifs deviennent absolus sur l'hôte servi.
 export async function generateMetadata(): Promise<Metadata> {

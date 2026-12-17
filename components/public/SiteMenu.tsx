@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 
 /** Menu mobile commun aux templates (stylé par la feuille du template). */
-export default function SiteMenu({ showLocation, showStory = false }: { showLocation: boolean; showStory?: boolean }) {
+export default function SiteMenu({ showLocation, showStory = false, roomsLabel = "Chambres" }: { roomsLabel?: string; showLocation: boolean; showStory?: boolean }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -51,7 +51,7 @@ export default function SiteMenu({ showLocation, showStory = false }: { showLoca
       {open && (
         <nav id="s-menu-panel" className="s-menu-panel" aria-label="Menu">
           <Link href="/chambres" onClick={close} className="s-nav-link">
-            Chambres
+            {roomsLabel}
           </Link>
           {showStory && (
             <Link href="/#la-maison" onClick={close} className="s-nav-link">

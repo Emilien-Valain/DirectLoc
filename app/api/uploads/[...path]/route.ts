@@ -17,6 +17,9 @@ export async function GET(
   { params }: { params: Promise<{ path: string[] }> },
 ) {
   const segments = await params;
+  if (path.normalize(segments.path.join("/")).split(path.sep).includes(".audits")) {
+    return new NextResponse(null, { status: 404 });
+  }
   const filePath = path.join(UPLOADS_ROOT, ...segments.path);
 
   // Sécurité : empêcher le path traversal

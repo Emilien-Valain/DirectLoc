@@ -8,7 +8,7 @@ import { mailBody } from "../helpers/mail-body";
  */
 
 const VITRINE = "http://directloc.localhost:3001";
-const PAGES = ["/", "/commission-airbnb", "/a-propos", "/mentions-legales"] as const;
+const PAGES = ["/", "/reservation-directe-gite", "/commission-airbnb", "/a-propos", "/mentions-legales"] as const;
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "10.10.0.44" } });
 
@@ -122,12 +122,12 @@ test.describe("Vitrine — référencement", () => {
 
   test("sitemap : accueil et pages éditoriales, jamais de chambre d'hôtel", async ({ request }) => {
     const body = await (await request.get(`${VITRINE}/sitemap.xml`)).text();
-    for (const path of ["/commission-airbnb", "/a-propos"]) expect(body).toContain(`<loc>${VITRINE}${path}</loc>`);
+    for (const path of ["/reservation-directe-gite", "/commission-airbnb", "/a-propos"]) expect(body).toContain(`<loc>${VITRINE}${path}</loc>`);
     expect(body).not.toContain("/chambres/");
   });
 
   test("ces chemins sur un domaine d'hôtel ne servent pas la vitrine", async ({ request }) => {
-    for (const path of ["/commission-airbnb", "/a-propos", "/og"]) {
+    for (const path of ["/reservation-directe-gite", "/commission-airbnb", "/a-propos", "/og"]) {
       expect((await request.get(path)).status()).toBe(404);
     }
   });

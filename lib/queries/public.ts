@@ -1,17 +1,18 @@
 import { and, asc, eq } from "drizzle-orm";
+import { cache } from "react";
 import { db } from "@/lib/db";
 import { rooms } from "@/db/schema";
 
 /**
  * Retourne toutes les chambres actives d'un tenant, triées par date de création.
  */
-export async function getRoomsPublic(tenantId: string) {
+export const getRoomsPublic = cache(async (tenantId: string) => {
   return db
     .select()
     .from(rooms)
     .where(and(eq(rooms.tenantId, tenantId), eq(rooms.active, true)))
     .orderBy(asc(rooms.createdAt));
-}
+});
 
 /**
  * Retourne une chambre active par son slug et son tenant.

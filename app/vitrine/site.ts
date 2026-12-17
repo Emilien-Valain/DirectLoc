@@ -29,6 +29,7 @@ export const OPEN_GRAPH = {
 
 /** Pages éditoriales de la vitrine : sitemap, bloc « À lire », liens croisés. */
 export const GUIDES = [
+  { path: "/reservation-directe-gite", title: "Comment prendre des réservations en direct pour son gîte ?" },
   { path: "/commission-airbnb", title: "Commission Airbnb 2026 : combien paie vraiment un propriétaire ?" },
   { path: "/a-propos", title: "À propos : qui est derrière DirectLoc" },
 ] as const;

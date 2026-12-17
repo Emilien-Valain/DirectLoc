@@ -30,14 +30,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   if (!tenant) return [];
 
-  const host = headersList.get("host") ?? tenant.domain;
+  const host = tenant.domain ?? headersList.get("host");
   const proto = headersList.get("x-forwarded-proto") ?? "https";
-  const baseUrl = `${proto}://${host}`;
+  const baseUrl = `${tenant.domain ? "https" : proto}://${host}`;
 
   const activeRooms = await db.query.rooms.findMany({
     where: and(eq(rooms.tenantId, tenantId), eq(rooms.active, true)),
     orderBy: (rooms, { asc }) => [asc(rooms.createdAt)],
   });
+
+  if (!activeRooms.length) return [];
 
   const entries: MetadataRoute.Sitemap = [
     {

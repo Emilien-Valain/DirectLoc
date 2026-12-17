@@ -1,3 +1,4 @@
+import { stayCopy, unitName } from "@/lib/stay-copy";
 import { parisToday } from "@/lib/date-windows";
 import { notFound } from "next/navigation";
 import PublicLayout from "@/components/public/PublicLayout";
@@ -18,9 +19,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const tenant = await requireTenant();
   const room = await getRoomBySlugPublic(tenant.id, slug);
   if (!room) return {};
+  const copy = stayCopy(tenant, [room]);
+  const label = unitName(room.name);
+  const guests = `${room.capacity} personne${room.capacity > 1 ? "s" : ""}`;
   return tenantMetadata(tenant, {
-    title: `${room.name} — ${tenant.name}`,
-    description: metaDescription(room.description ?? `${room.name}, jusqu'à ${room.capacity} personne${room.capacity > 1 ? "s" : ""}, chez ${tenant.name}. Réservation en direct.`),
+    title: copy.where ? `${label} · ${guests}${copy.where} — ${tenant.name}` : `${room.name} — ${tenant.name}`,
+    description: metaDescription(copy.where ? `${label}${copy.where}, jusqu'à ${guests}. ${room.description || "Consultez les tarifs et disponibilités en direct."}` : room.description ?? `${room.name}, jusqu'à ${room.capacity} personne${room.capacity > 1 ? "s" : ""}, chez ${tenant.name}. Réservation en direct.`),
     path: `/chambres/${room.slug}`,
     image: sortedPhotos(room.photos)[0]?.url,
   });
@@ -84,6 +88,7 @@ export default async function ChambreDetailPage({
       <PublicLayout>
         {jsonLd}
         <CarnetRoom
+          roomsLabel={stayCopy(tenant, allRooms).heading}
           room={{ ...room, minPrice }}
           index={allRooms.findIndex((r) => r.id === room.id)}
           total={allRooms.length}

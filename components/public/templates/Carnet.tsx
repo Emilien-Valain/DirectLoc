@@ -1,3 +1,4 @@
+import { stayCopy } from "@/lib/stay-copy";
 import Link from "next/link";
 import Image from "next/image";
 import type { Tenant, TenantConfig } from "@/lib/tenant-context";
@@ -30,19 +31,21 @@ const num = (i: number) => String(i + 1).padStart(2, "0");
 
 export function CarnetHeader({
   name,
+  roomsLabel = "Chambres",
   config,
   showLocation,
 }: {
   name: string;
+  roomsLabel?: string;
   config: TenantConfig;
   showLocation: boolean;
 }) {
   return (
     <header className="s-header c-header">
-      <SiteMenu showLocation={showLocation} showStory={hasStory(config)} />
+      <SiteMenu roomsLabel={roomsLabel} showLocation={showLocation} showStory={hasStory(config)} />
       <nav className="c-nav" aria-label="Navigation principale">
         <Link href="/chambres" className="c-nav-link">
-          Chambres
+          {roomsLabel}
         </Link>
         {hasStory(config) && (
           <Link href="/#la-maison" className="c-nav-link">
@@ -140,8 +143,9 @@ export function CarnetHome({
   totalRooms: number;
   showLocation: boolean;
 }) {
+  const copy = stayCopy(tenant, rooms);
   const [line1, line2] = splitTitle(config.heroTitle ?? tenant.name);
-  const place = config.heroEyebrow ?? placeLine(config);
+  const place = copy.alma ? "Saint-Laurent-sur-Sèvre · Vendée" : config.heroEyebrow ?? placeLine(config);
   const photo = config.heroPhoto?.url;
   const pitch = config.heroSubtitle;
   const stats = config.storyStats ?? [];
@@ -215,9 +219,9 @@ export function CarnetHome({
         <section className="c-wrap c-rooms" id="chambres" aria-labelledby="c-rooms-title">
           <div className="c-head">
             <h2 id="c-rooms-title" className="s-h2">
-              {totalRooms > 1 ? "Les chambres" : "La chambre"}
+              {copy.alma ? "Studios et appartements à 15 min du Puy du Fou" : copy.heading}
             </h2>
-            <p className="c-label">{count(totalRooms)}</p>
+            <p className="c-label">{copy.kind === "Chambres" ? count(totalRooms) : `${totalRooms} logement${totalRooms > 1 ? "s" : ""}`}</p>
           </div>
           <div className="c-room-grid" data-count={Math.min(rooms.length, 4)}>
             {rooms.map((room, i) => {
@@ -241,7 +245,7 @@ export function CarnetHome({
                     <RoomPrice room={room} />
                   </span>
                   <span className="c-room-more" aria-hidden="true">
-                    Lire l&apos;article →
+                    Voir les couchages et tarifs →
                   </span>
                 </Link>
               );
@@ -249,7 +253,7 @@ export function CarnetHome({
           </div>
           {totalRooms > rooms.length && (
             <Link href="/chambres" className="c-more">
-              Voir les {totalRooms} chambres
+              Voir les {totalRooms} {copy.alma ? "logements" : copy.kind.toLowerCase()}
             </Link>
           )}
         </section>
@@ -350,6 +354,7 @@ type OtherRoom = PublicRoom & { index: number };
 
 /** Page chambre en « article » : rubrique, grand numéro, titre, photos, récit à lettrine, encart Réserver. */
 export function CarnetRoom({
+  roomsLabel = "Les chambres",
   room,
   index,
   total,
@@ -359,6 +364,7 @@ export function CarnetRoom({
   others,
   today,
 }: {
+  roomsLabel?: string;
   room: PublicRoom;
   index: number;
   total: number;
@@ -373,7 +379,7 @@ export function CarnetRoom({
     <div className="s-page c-article">
       <header className="c-article-head">
         <nav className="c-rubric" aria-label="Fil d'Ariane">
-          <Link href="/chambres">Les chambres</Link>
+          <Link href="/chambres">{roomsLabel}</Link>
           <span aria-hidden="true">·</span>
           <span>
             N°{num(index)} sur {String(total).padStart(2, "0")}
