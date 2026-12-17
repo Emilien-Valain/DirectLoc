@@ -23,8 +23,8 @@ export const plaque = defineWorld<Palette>({
   key: "classic",
   name: "La Plaque émaillée",
   hostColors: {
-    enamel: { from: "primaryColor", fallback: "#1F3B7A", bounds: { lMax: 0.42 } },
-    wall: { from: "secondaryColor", fallback: "#D8D3C6", bounds: { lMin: 0.85, cMax: 0.04 }, mixToward: { color: "#D3CDBF", ratio: 0.45 } },
+    enamel: { from: "primaryColor", siteVar: "--s-plate", bounds: { lMax: 0.42 } },
+    wall: { from: "secondaryColor", siteVar: "--s-ground", bounds: { lMin: 0.85, cMax: 0.04 }, mixToward: { color: "#D3CDBF", ratio: 0.45 } },
   },
   palette: (host) => ({
     enamel: host.enamel,

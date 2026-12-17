@@ -9,7 +9,7 @@ export const postale = defineWorld<Palette>({
   key: "postale",
   name: "La Carte postale",
   hostColors: {
-    accent: { from: "primaryColor", fallback: "#2F6B47", bounds: { lMax: 0.47, cMax: 0.16 } },
+    accent: { from: "primaryColor", siteVar: "--p-accent", bounds: { lMax: 0.47, cMax: 0.16 } },
   },
   palette: (host) => {
     const ink = "#1D2A44";

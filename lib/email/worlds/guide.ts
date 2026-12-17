@@ -8,7 +8,7 @@ export const guide = defineWorld<Palette>({
   key: "guide",
   name: "Le Guide du parc",
   hostColors: {
-    accent: { from: "primaryColor", fallback: "#2F6B47", bounds: { lMax: 0.48, cMax: 0.16 } },
+    accent: { from: "primaryColor", siteVar: "--g-accent", bounds: { lMax: 0.48, cMax: 0.16 } },
   },
   palette: (host) => ({
     accent: host.accent,

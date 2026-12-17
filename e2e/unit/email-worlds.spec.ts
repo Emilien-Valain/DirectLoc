@@ -4,7 +4,10 @@ import { guestReplyTo, renderGuestEmail, type GuestEmailInputs, type RenderedKin
 import { arrivalDay, stayRange } from "@/lib/email/format";
 import { guestSubject } from "@/lib/email-kinds";
 import { EMAIL_WORLDS, worldFor } from "@/lib/email/worlds";
-import { applyHostRule } from "@/lib/email/world";
+import { applyHostRule, type HostColorRule } from "@/lib/email/world";
+import { SITE_TEMPLATES } from "@/lib/site-templates";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { TEMPLATE_NAMES, type TenantConfig } from "@/lib/tenant-context";
 import type { DossierEmailData } from "@/lib/email/types";
 
@@ -340,7 +343,7 @@ test.describe("Les 8 mondes email", () => {
     for (const t of TEMPLATE_NAMES) {
       const rules = EMAIL_WORLDS[t].hostColors;
       expect(Object.keys(rules).sort(), t).toEqual(Object.keys(spec[t]).sort());
-      for (const [k, rule] of Object.entries(rules)) expect(applyHostRule(rule, {}), `${t}.${k}`).toBe(spec[t][k]);
+      for (const [k, rule] of Object.entries(rules)) expect(applyHostRule(rule, {}, t), `${t}.${k}`).toBe(spec[t][k]);
     }
     expect(palette("boutique").deep).toBe("#880818"); // titres et prix du Linge : −0,1 L
   });
@@ -416,6 +419,54 @@ test.describe("Les 8 mondes email", () => {
       const { html } = confirm({ config: { ...config, template: "standard", logoUrl: bad } });
       expect(html, bad).not.toContain("<img");
       expect(html).toContain(">MT<");
+    }
+  });
+});
+
+// ─── Bornes de couleur : une seule vérité entre site et emails (issue emails-voyageur/04) ──
+
+/** Ce que la CSS du site fait de la couleur de l'hôte, ramené à une règle email (sans `siteVar`). */
+type SiteRule = Omit<HostColorRule, "siteVar">;
+
+/**
+ * Lit `--var: oklch(from var(--color-primary) min(l, X) min(c, Y) h)` et
+ * `--var: color-mix(in srgb, oklch(…) R%, #hex)` dans une feuille de template.
+ */
+function siteRule(css: string, siteVar: string): SiteRule | string {
+  const decl = css.match(new RegExp(`${siteVar}:\\s*([^;]+);`));
+  if (!decl) return `${siteVar} introuvable`;
+  const v = decl[1].trim();
+  const ok = v.match(/oklch\(from var\(--color-(primary|secondary)\)\s+(l|min\(l, ([\d.]+)\)|max\(l, ([\d.]+)\))\s+(c|min\(c, ([\d.]+)\))\s+h\)/);
+  if (!ok) return `${siteVar} : forme non reconnue (${v})`;
+  const bounds: SiteRule["bounds"] = {};
+  if (ok[3]) bounds.lMax = Number(ok[3]);
+  if (ok[4]) bounds.lMin = Number(ok[4]);
+  if (ok[6]) bounds.cMax = Number(ok[6]);
+  const rule: SiteRule = { from: ok[1] === "primary" ? "primaryColor" : "secondaryColor", bounds };
+  const mixed = v.match(/^color-mix\(in srgb, oklch\(.+\)\s+(\d+)%, (#[0-9a-fA-F]{6})\)$/);
+  if (v.startsWith("color-mix")) {
+    if (!mixed) return `${siteVar} : mélange non reconnu (${v})`;
+    rule.mixToward = { color: mixed[2].toUpperCase(), ratio: Number(mixed[1]) / 100 };
+  }
+  return rule;
+}
+
+test.describe("Bornes de couleur : site et emails", () => {
+  test("chaque règle de couleur d'un monde email = la variable CSS du template du site qu'elle reproduit", () => {
+    for (const t of TEMPLATE_NAMES) {
+      const file = `components/public/templates/${SITE_TEMPLATES[t].tpl}.css`;
+      const css = readFileSync(join(process.cwd(), file), "utf8");
+      const rules = Object.entries(EMAIL_WORLDS[t].hostColors);
+      if (rules.length === 0) {
+        // Monde qui ignore la couleur de l'hôte : le site aussi.
+        expect(css, `${t} : ${file} utilise la couleur de l'hôte, le monde email l'ignore`).not.toMatch(/var\(--color-(primary|secondary)\)/);
+        continue;
+      }
+      for (const [key, { siteVar, ...email }] of rules) {
+        const site = siteRule(css, siteVar);
+        const norm = (r: SiteRule) => ({ ...r, mixToward: r.mixToward && { ...r.mixToward, color: r.mixToward.color.toUpperCase() } });
+        expect(typeof site === "string" ? site : norm(site), `monde ${t}, couleur ${key} : ${file} ${siteVar}`).toEqual(norm(email));
+      }
     }
   });
 });

@@ -45,7 +45,7 @@ colors:
   blocked-bg: "#F8FAFC"
   stripe: "#635BFF"
   stripe-hover: "#4D43E8"
-  # Public guest sites (components/public/templates/*.css). *-default = WORLDS fallback when the host sets no colour.
+  # Public guest sites (components/public/templates/*.css). *-default = SITE_TEMPLATES fallback (lib/site-templates.ts) when the host sets no colour; guest emails use the same defaults.
   public-plaque-enamel-default: "#1F3B7A"
   public-plaque-wall-default: "#D8D3C6"
   public-plaque-stone: "#D3CDBF"
@@ -404,7 +404,7 @@ The guest sites never use the admin palette. Each template is a self-contained w
 | La Plaque émaillée (`classic`, and any unknown key) | the enamel of every plate, L ≤ 0.42 | the wall tint, 45% into Limestone | Enamel Red, the one action colour |
 | Le Linge de maison (`boutique`) | the woven stripe and the accent, L ≤ 0.50 | the linen ground, 50% into Flax | none; the stripe is the accent |
 | L'Affiche touristique (`affiche`) | the lower band and the ink, L ≤ 0.36 | the sky, L ≥ 0.80 | Poster Red |
-| Classique (`standard`) | brand: mark, banner, button, prices, L ≤ 0.45 | not used | none; brand is the accent |
+| Classique (`standard`) | brand: mark, banner, button, prices, L ≤ 0.42 | not used | none; brand is the accent |
 | Le Carnet (`carnet`) | the one accent: italic title line, room numbers, drop cap, pill button, L ≤ 0.48, C ≤ 0.16 | not used | none; host colour is the accent |
 | Le Guide du parc (`guide`) | the band under the black bar, room numbers, key figures, buttons, no-photo hero and room flats, L ≤ 0.48, C ≤ 0.16; a light variant (L ≥ 0.78, C ≤ 0.12) for « Réserver » on the bar | not used | none; host colour is the accent |
 | Le Défilant (`defilant`) | not used: the page ground (header, ticker, hero) and the signature are always the mock's Forest #2f6b47, whatever the host colour | not used | Neon #d9ff5c, fixed: every action (Réserver, row hover, buttons, totals, key figures) |
@@ -526,7 +526,7 @@ Warm and tactile: they look pressable without shouting.
 - **Tabs:** an underline row (`role="tablist"`, arrow keys move between tabs); the active tab has a 2px forest underline and forest text. Weight stays 600 on every tab so switching never shifts the row.
 
 ### Public templates
-Guest sites belong to the host, not to DirectLoc. The worlds share one markup (Le Carnet, Le Guide du parc, Le Défilant and La Carte postale add their own home and header: `Carnet.tsx`, `Guide.tsx`, `Defilant.tsx`, `Postale.tsx` in `components/public/templates/`) and one set of `s-*` class names; each world is a single stylesheet in `components/public/templates/` scoped by `.site[data-tpl]`. `PublicLayout`'s `WORLDS` table maps the stored key to a world: `classic` → plaque, `boutique` → linge, `affiche` → affiche, `standard` → standard, `carnet` → carnet, `guide` → guide, `defilant` → defilant, `postale` → postale, anything else → plaque. A host logo replaces the initials mark.
+Guest sites belong to the host, not to DirectLoc. The worlds share one markup (Le Carnet, Le Guide du parc, Le Défilant and La Carte postale add their own home and header: `Carnet.tsx`, `Guide.tsx`, `Defilant.tsx`, `Postale.tsx` in `components/public/templates/`) and one set of `s-*` class names; each world is a single stylesheet in `components/public/templates/` scoped by `.site[data-tpl]`. The `SITE_TEMPLATES` table (`lib/site-templates.ts`, shared with the guest emails) maps the stored key to a world: `classic` → plaque, `boutique` → linge, `affiche` → affiche, `standard` → standard, `carnet` → carnet, `guide` → guide, `defilant` → defilant, `postale` → postale, anything else → plaque. A host logo replaces the initials mark.
 - **Plaque (La Plaque émaillée):** an enamel nameplate with four screw heads carries the house name; nav links are small street plates; the date search is a white road sign framed in enamel, and its arrow (and from 640px the whole sign) nudges forward once both dates are valid; rooms are numbered pill door plates alternating enamel and white; buttons are red plates with a white inner filet. Plates lift 1px on hover and press 2px in on active.
 - **Linge (Le Linge de maison):** a woven-linen ground, a stripe band at the top of the content and above the footer, an embroidered dashed monogram, the search as a hemmed napkin with a 10px stripe top, rooms as sewn labels that slide 4px right on hover.
 - **Affiche (L'Affiche touristique):** a 1930s railway poster. The house name in giant condensed caps on the host's sky, a layered bocage landscape drawn in inline SVG and coloured entirely from the world's tokens (hidden in the other worlds), then a dark band carrying the date search and the lettered room list. Stats sit on a full-bleed green band.
@@ -551,7 +551,7 @@ Guest sites belong to the host, not to DirectLoc. The worlds share one markup (L
 - **Do** keep a single primary action per page header.
 - **Do** keep status and channel colours identical on every screen (list, detail, calendar spans).
 - **Do** respect `prefers-reduced-motion`; admin motion is limited to the 0.22s `admin-fade-in` page entrance and 0.15s colour transitions.
-- **Do** build a new public world as one stylesheet that fills the whole `--s-*` contract under `.site[data-tpl="…"]`, plus a `WORLDS` entry with default host colours and a font pair loaded with `preload: false`.
+- **Do** build a new public world as one stylesheet that fills the whole `--s-*` contract under `.site[data-tpl="…"]`, plus a `SITE_TEMPLATES` entry with default host colours, a font pair loaded with `preload: false`, and its email world in `lib/email/worlds/` (`tsc` fails without it; each host colour rule names the site CSS variable it mirrors, and a unit test keeps the bounds identical).
 - **Do** bound every host colour in OKLCH before text sits on it.
 - **Do** hide a public block when the host has not filled it.
 

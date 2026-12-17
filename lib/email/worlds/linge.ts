@@ -9,8 +9,8 @@ export const linge = defineWorld<Palette>({
   key: "boutique",
   name: "Le Linge de maison",
   hostColors: {
-    stripe: { from: "primaryColor", fallback: "#B23A3A", bounds: { lMax: 0.5 } },
-    linen: { from: "secondaryColor", fallback: "#E2DED3", bounds: { lMin: 0.85, cMax: 0.04 }, mixToward: { color: "#D6D4CC", ratio: 0.5 } },
+    stripe: { from: "primaryColor", siteVar: "--l-stripe", bounds: { lMax: 0.5 } },
+    linen: { from: "secondaryColor", siteVar: "--s-ground", bounds: { lMin: 0.85, cMax: 0.04 }, mixToward: { color: "#D6D4CC", ratio: 0.5 } },
   },
   palette: (host) => ({
     stripe: host.stripe,

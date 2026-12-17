@@ -11,8 +11,8 @@ export const affiche = defineWorld<Palette>({
   key: "affiche",
   name: "L'Affiche touristique",
   hostColors: {
-    band: { from: "primaryColor", fallback: "#1F3B57", bounds: { lMax: 0.36 } },
-    sky: { from: "secondaryColor", fallback: "#F2B33D", bounds: { lMin: 0.8 } },
+    band: { from: "primaryColor", siteVar: "--a-band", bounds: { lMax: 0.36 } },
+    sky: { from: "secondaryColor", siteVar: "--a-sky", bounds: { lMin: 0.8 } },
   },
   palette: (host) => {
     const paper = "#F7F0E1";

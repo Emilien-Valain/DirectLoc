@@ -10,6 +10,7 @@ import Analytics from "@/components/Analytics";
 import { isDemoSlug } from "@/lib/demo";
 import { LEGAL_DOC_KINDS, LEGAL_PAGES } from "@/lib/legal-documents";
 import { initials } from "@/lib/place";
+import { siteTemplate } from "@/lib/site-templates";
 import "@/components/public/site.css";
 import "@/components/public/templates/plaque.css";
 import "@/components/public/templates/linge.css";
@@ -33,20 +34,6 @@ import "@/components/public/templates/postale.css";
  *   "defilant" → defilant (Le Défilant) — accueil, en-tête et bandeau de pied propres (templates/Defilant.tsx)
  *   "postale"  → postale  (La Carte postale) — accueil et en-tête propres (templates/Postale.tsx)
  */
-const WORLDS = {
-  classic: { tpl: "plaque", primary: "#1F3B7A", secondary: "#D8D3C6" },
-  boutique: { tpl: "linge", primary: "#B23A3A", secondary: "#E2DED3" },
-  affiche: { tpl: "affiche", primary: "#1F3B57", secondary: "#F2B33D" },
-  standard: { tpl: "standard", primary: "#2A5C40", secondary: "#F4F1EC" },
-  carnet: { tpl: "carnet", primary: "#2F6B47", secondary: "#F5F1E9" },
-  guide: { tpl: "guide", primary: "#2F6B47", secondary: "#FBFAF7" },
-  defilant: { tpl: "defilant", primary: "#2F6B47", secondary: "#F2F0E8" },
-  postale: { tpl: "postale", primary: "#2F6B47", secondary: "#F6ECD9" },
-} as const;
-
-export function siteTemplate(config: TenantConfig) {
-  return WORLDS[config.template ?? "classic"] ?? WORLDS.classic;
-}
 
 
 /** Le bloc « Nous trouver » n'existe que si l'hôte a renseigné de quoi le remplir. */

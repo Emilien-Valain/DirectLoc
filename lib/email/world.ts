@@ -11,12 +11,16 @@
  */
 import type { TemplateName, TenantConfig } from "@/lib/tenant-context";
 import { bound, mix, parseHex, type Bounds } from "@/lib/email/colors";
+import { SITE_TEMPLATES } from "@/lib/site-templates";
 import { FONTS, TABULAR, box, escapeHtml as e, st } from "@/lib/email/html";
 
 export type HostColorRule = {
   from: "primaryColor" | "secondaryColor";
-  /** Couleur du monde quand l'hôte n'en a pas choisi (les `*-default` de DESIGN.md). */
-  fallback: string;
+  /**
+   * Variable CSS du template du site que cette règle reproduit (`--s-plate`…) : le test
+   * anti-dérive compare la règle à sa définition dans `components/public/templates/<tpl>.css`.
+   */
+  siteVar: string;
   bounds: Bounds;
   /** Puis `color-mix(in srgb, couleur ratio, toward)`. */
   mixToward?: { color: string; ratio: number };
@@ -111,10 +115,11 @@ export type WorldDef<P extends BasePalette = BasePalette> = {
 /** Ce qu'un monde surcharge ; le récap se surcharge clé par clé. */
 export type WorldSlots = Partial<Omit<World, "recap">> & { recap?: Partial<World["recap"]> };
 
-/** Couleur de l'hôte bornée selon la règle ; couleur absente ou invalide → défaut du monde. */
-export function applyHostRule(rule: HostColorRule, config: Pick<TenantConfig, "primaryColor" | "secondaryColor">): string {
+/** Couleur de l'hôte bornée selon la règle ; couleur absente ou invalide → défaut du template (SITE_TEMPLATES). */
+export function applyHostRule(rule: HostColorRule, config: Pick<TenantConfig, "primaryColor" | "secondaryColor">, key: TemplateName): string {
   const raw = config[rule.from];
-  const base = raw && parseHex(raw) ? raw : rule.fallback;
+  const defaults = SITE_TEMPLATES[key];
+  const base = raw && parseHex(raw) ? raw : rule.from === "primaryColor" ? defaults.primary : defaults.secondary;
   const bounded = bound(base, rule.bounds);
   return rule.mixToward ? mix(bounded, rule.mixToward.color, rule.mixToward.ratio) : bounded;
 }
@@ -178,7 +183,7 @@ export function defineWorld<P extends BasePalette>(def: WorldDef<P>): EmailWorld
 
 /** Le monde prêt à rendre, couleurs de l'hôte bornées. */
 function resolveWorld<P extends BasePalette>(def: WorldDef<P>, config: TenantConfig): World {
-  const host = Object.fromEntries(Object.entries(def.hostColors).map(([k, r]) => [k, applyHostRule(r, config)]));
+  const host = Object.fromEntries(Object.entries(def.hostColors).map(([k, r]) => [k, applyHostRule(r, config, def.key)]));
   const p = def.palette(host);
   const self = { key: def.key, name: def.name } as World;
   const base = baseSlots(p, self);

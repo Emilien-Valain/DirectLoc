@@ -10,7 +10,7 @@ export const standard = defineWorld<Palette>({
   name: "Classique",
   hostColors: {
     // 0,42 : la valeur réellement en production dans standard.css (décision 12).
-    brand: { from: "primaryColor", fallback: "#2A5C40", bounds: { lMax: 0.42 } },
+    brand: { from: "primaryColor", siteVar: "--st-brand", bounds: { lMax: 0.42 } },
   },
   palette: (host) => ({
     brand: host.brand,
