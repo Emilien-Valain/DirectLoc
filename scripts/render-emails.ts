@@ -1,5 +1,5 @@
 /**
- * Écrit chaque email voyageur porté sur le nouveau rendu, dans chaque monde, en HTML + texte,
+ * Écrit chaque email voyageur dans chaque monde, et chaque email hôte (style admin), en HTML + texte,
  * sans rien envoyer : revue visuelle, mail-tester, relecture de la version texte.
  * Usage : npx tsx scripts/render-emails.ts [dossier]   (défaut : .email-samples/, ignoré par git)
  * Pour un envoi réel dans une boîte : scripts/send-all-emails.ts.
@@ -9,6 +9,8 @@ import { join } from "node:path";
 import { TEMPLATE_NAMES, type TenantConfig } from "@/lib/tenant-context";
 import { renderGuestEmail, type RenderedEmail } from "@/lib/email/build";
 import type { DossierEmailData } from "@/lib/email/types";
+import { renderHostEmail, type HostKind } from "@/lib/email/host";
+import { hostSamples } from "@/lib/email/host-samples";
 
 const out = process.argv[2] ?? ".email-samples";
 mkdirSync(out, { recursive: true });
@@ -92,5 +94,12 @@ for (const template of TEMPLATE_NAMES) {
     writeFileSync(join(out, `${name}-${template}.txt`), `Objet : ${subject}\n\n${text}`);
     count++;
   }
+}
+const hosts = hostSamples();
+for (const kind of Object.keys(hosts) as HostKind[]) {
+  const { subject, html, text } = renderHostEmail(kind, hosts[kind] as never);
+  writeFileSync(join(out, `hote-${kind}.html`), html);
+  writeFileSync(join(out, `hote-${kind}.txt`), `Objet : ${subject}\n\n${text}`);
+  count++;
 }
 console.log(`${count} exemples écrits dans ${out}/`);

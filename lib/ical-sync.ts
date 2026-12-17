@@ -7,10 +7,10 @@ import { withoutAirbnbEchoes } from "@/lib/ical-conflicts";
 import { sendIcalConflictAlert, sendIcalSyncBrokenAlert } from "@/lib/email";
 import { brokenSince, sourcesToAlert } from "@/lib/ical-alerts";
 import { tenantAdminEmails } from "@/lib/refund-sync";
-import type { TenantConfig } from "@/lib/tenant-context";
 import { lookup } from "node:dns/promises";
 import { BlockList } from "node:net";
 import { reportError } from "@/lib/error-reporting";
+import { adminOrigin } from "@/lib/admin-url";
 
 // Anti-SSRF : plages internes interdites (les formes IPv4-mappées ::ffff:x sont couvertes par BlockList).
 const privateRanges = new BlockList();
@@ -199,18 +199,14 @@ async function syncSource(
     .where(eq(icalSources.id, source.id));
 }
 
-/** Lien de l'admin de l'hôtel : son domaine, sinon l'URL de l'app (dev, tests). */
-function adminOrigin(domain: string | null) {
-  return domain ? `https://${domain}` : (process.env.BETTER_AUTH_URL ?? "");
-}
-
+/** Nom de l'hôtel et origine de son admin (liens des alertes). */
 async function tenantMail(tenantId: string) {
   const [t] = await db
-    .select({ name: tenants.name, config: tenants.config, domain: tenants.domain })
+    .select({ name: tenants.name, domain: tenants.domain })
     .from(tenants)
     .where(eq(tenants.id, tenantId))
     .limit(1);
-  return { hotelName: t?.name ?? "", config: (t?.config ?? {}) as TenantConfig, origin: adminOrigin(t?.domain ?? null) };
+  return { hotelName: t?.name ?? "", origin: adminOrigin(t?.domain ?? null) };
 }
 
 /**
@@ -265,7 +261,7 @@ async function alertConflicts(source: { id: string; tenantId: string; roomId: st
           tenantId: source.tenantId,
           adminEmail,
           hotelName: mail.hotelName,
-          config: mail.config,
+          admin: mail.origin,
           roomName: c.roomName,
           sourceName: source.name,
           summary: c.summary,
@@ -274,7 +270,7 @@ async function alertConflicts(source: { id: string; tenantId: string; roomId: st
           guestName: c.guestName,
           checkIn: c.checkIn,
           checkOut: c.checkOut,
-          bookingUrl: `${mail.origin}/admin/reservations/${c.bookingId}`,
+          bookingId: c.bookingId,
         });
       }
     }
@@ -344,14 +340,13 @@ export async function alertBrokenSources(tenantId?: string, now = new Date()) {
           tenantId: tenant,
           adminEmail,
           hotelName: mail.hotelName,
-          config: mail.config,
+          admin: mail.origin,
           sources: rows.map((r) => ({
             sourceName: r.sourceName,
             roomName: r.roomName,
             category: r.category ?? "other",
             brokenSince: brokenSince(r),
           })),
-          settingsUrl: `${mail.origin}/admin/parametres?tab=calendriers`,
         });
       }
     } catch (e) {

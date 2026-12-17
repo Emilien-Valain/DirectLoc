@@ -4,7 +4,6 @@ import { eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import * as schema from "@/db/schema";
 import { sendPasswordResetEmail } from "@/lib/email";
-import type { TenantConfig } from "@/lib/tenant-context";
 import { prodTrustedOrigins } from "@/lib/trusted-origins";
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
@@ -68,9 +67,8 @@ export const auth = betterAuth({
     // permettrait de pré-créer le compte d'un futur hôte avec son propre mot de passe.
     disableSignUp: true,
     async sendResetPassword({ user, url }) {
-      // Résoudre le tenant de l'admin pour brander l'email
+      // Résoudre le tenant de l'admin : nom de l'établissement et domaine du lien
       let hotelName: string | undefined;
-      let config: TenantConfig | undefined;
       let domain: string | null = null;
 
       const membership = await db.query.userTenants.findFirst({
@@ -81,7 +79,6 @@ export const auth = betterAuth({
         const [tenant] = await db
           .select({
             name: schema.tenants.name,
-            config: schema.tenants.config,
             domain: schema.tenants.domain,
           })
           .from(schema.tenants)
@@ -90,7 +87,6 @@ export const auth = betterAuth({
 
         if (tenant) {
           hotelName = tenant.name;
-          config = (tenant.config ?? {}) as TenantConfig;
           domain = tenant.domain;
         }
       }
@@ -112,7 +108,6 @@ export const auth = betterAuth({
         userEmail: user.email,
         resetUrl,
         hotelName,
-        config,
         // Compte démo partagé : pas de lien de reset, sinon un visiteur verrouille la démo pour tous.
         tenantId: membership?.tenantId,
       });

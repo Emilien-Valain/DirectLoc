@@ -550,6 +550,11 @@ Each guest email is drawn in the world of the host's site template (ADR-0015): o
 - **Shared structure:** header in the world's look (town line only when the address gives one; the Carte postale greets the town, or the house name), eyebrow, title (« À vendredi, Claire. » — the weekday alone within 7 days, weekday and date beyond), lead, recap (rooms, extras, « Total payé » only when paid online, otherwise « Total du séjour »), the host's messages with their variables and line breaks, practical facts, at most one button, « Une question ? Répondez simplement à cet email » (Reply-To = the host), footer with address, site and « Propulsé par DirectLoc ».
 - **Deliverability rules:** no web font, no external resource, at most one image (host logo in Linge and Classique, https only), tables + inline styles, `color-scheme: light only` with an explicit `bgcolor` under every text, a clean text version with no orphan « : », under 100 KB.
 
+### Host emails
+Emails sent to the host and to the operator (new booking, alerts, network, password reset, callback request) use the admin palette, never the host's site colours: the host knows the admin, not their site as guests see it. Layout in `lib/email/host.ts`, content in blocks in `lib/email/host-content.ts`; samples with `npx tsx scripts/render-emails.ts` (`hote-*.html`).
+- **Look:** linen page (#F8F6F3), one white card with a sand line (#E7E2DA, 10px radius), system sans-serif. Header: the terracotta « D » tile (#A9532A) and « DirectLoc », the establishment's name below in stone. Title 22px/800: ink for information, danger red #B91C1C for an alert. Label/value rows (stone label, ink value, the amount at 18px/800). One forest button (#2A5C40, 8px radius) to the Dossier, the booking or the calendars, only when the admin origin is known.
+- **Deliverability:** the same rules as guest emails (no web font, no image, no external resource, clean text version, subjects unchanged).
+
 ## Do's and Don'ts
 
 ### Do:

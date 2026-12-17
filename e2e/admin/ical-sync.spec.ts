@@ -343,7 +343,7 @@ test.describe("iCal : source en panne", () => {
     expect((await sourceRow()).alertedAt).not.toBeNull();
     const mail = mailBody(broken()[0]);
     expect(mail).toContain("Chambre API Test");
-    expect(mail).toContain("En panne depuis");
+    expect(mail).toContain("en panne depuis le");
     expect(mail).toContain("ne renvoie pas un calendrier");
     expect(mail).not.toContain("/feed.ics"); // jamais l'URL du flux
 

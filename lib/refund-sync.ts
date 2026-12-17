@@ -1,4 +1,5 @@
 import type Stripe from "stripe";
+import { adminOrigin } from "@/lib/admin-url";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { bookings, dossiers, payments, refunds, tenants, userTenants, users } from "@/db/schema";
@@ -200,8 +201,8 @@ async function alertRefundFailed(tenantId: string, dossierId: string, amount: st
     const ctx = first ? await loadEmailContext(first.id, tenantId) : null;
     if (!ctx) return;
     for (const adminEmail of await tenantAdminEmails(tenantId)) {
-      const { guestName, guestEmail, hotelName, config, checkIn, checkOut } = ctx.emailData;
-      await sendRefundFailedAlert({ tenantId, adminEmail, guestName, guestEmail, hotelName, config, checkIn, checkOut, amount, reason });
+      const { guestName, guestEmail, hotelName, checkIn, checkOut, siteDomain } = ctx.emailData;
+      await sendRefundFailedAlert({ tenantId, adminEmail, guestName, guestEmail, hotelName, checkIn, checkOut, amount, reason, dossierId, admin: adminOrigin(siteDomain) });
     }
   } catch (e) {
     console.error("Erreur envoi alerte remboursement échoué:", e);

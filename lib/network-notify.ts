@@ -10,6 +10,7 @@
  * pour l'attribution, `referrals.share_notified_at` pour l'échange des contacts d'un groupe partagé.
  */
 import { and, desc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
+import { adminOrigin } from "@/lib/admin-url";
 import { db } from "@/lib/db";
 import { bookings, dossiers, referrals, tenants } from "@/db/schema";
 import { sendNetworkNotice, type NetworkPartner } from "@/lib/email";
@@ -27,9 +28,9 @@ const isConfirmed = async (dossierId: string) =>
   ).length > 0;
 
 async function hotel(tenantId: string) {
-  const [t] = await db.select({ name: tenants.name, config: tenants.config }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
+  const [t] = await db.select({ name: tenants.name, config: tenants.config, domain: tenants.domain }).from(tenants).where(eq(tenants.id, tenantId)).limit(1);
   const config = (t?.config ?? {}) as TenantConfig;
-  return { tenantId, name: t?.name ?? "Établissement", config, contact: { name: t?.name ?? "Établissement", phone: config.phone?.trim() || null } as NetworkPartner };
+  return { tenantId, name: t?.name ?? "Établissement", admin: adminOrigin(t?.domain), contact: { name: t?.name ?? "Établissement", phone: config.phone?.trim() || null } as NetworkPartner };
 }
 
 /**
@@ -112,10 +113,10 @@ export async function notifyNetworkConfirmation(dossierId: string, tenantId: str
       // Le partage n'est joint que s'il vient d'être réservé pour ce même couple d'hôtels.
       const withShare = !!share && share.toTenantId === receiver.tenantId && share.fromTenantId === sender.tenantId;
       for (const adminEmail of await tenantAdminEmails(receiver.tenantId)) {
-        notices.push({ ...stay, adminEmail, tenantId: receiver.tenantId, hotelName: receiver.name, config: receiver.config, role: "receiver", otherName: sender.name, shared: sharedWith, partner: withShare ? sender.contact : null });
+        notices.push({ ...stay, adminEmail, tenantId: receiver.tenantId, hotelName: receiver.name, admin: receiver.admin, dossierId: d.id, role: "receiver", otherName: sender.name, shared: sharedWith, partner: withShare ? sender.contact : null });
       }
       for (const adminEmail of await tenantAdminEmails(sender.tenantId)) {
-        notices.push({ ...stay, adminEmail, tenantId: sender.tenantId, hotelName: sender.name, config: sender.config, role: "sender", otherName: receiver.name, shared: sharedWith, partner: withShare ? receiver.contact : null });
+        notices.push({ ...stay, adminEmail, tenantId: sender.tenantId, hotelName: sender.name, admin: sender.admin, role: "sender", otherName: receiver.name, shared: sharedWith, partner: withShare ? receiver.contact : null });
       }
       if (withShare) share = null; // contacts déjà dans ces emails
     }
@@ -123,7 +124,7 @@ export async function notifyNetworkConfirmation(dossierId: string, tenantId: str
       const [from, to] = await Promise.all([hotel(share.fromTenantId), hotel(share.toTenantId)]);
       for (const [me, other] of [[from, to], [to, from]] as const) {
         for (const adminEmail of await tenantAdminEmails(me.tenantId)) {
-          notices.push({ ...stay, adminEmail, tenantId: me.tenantId, hotelName: me.name, config: me.config, role: "partner", otherName: other.name, shared: true, partner: other.contact });
+          notices.push({ ...stay, adminEmail, tenantId: me.tenantId, hotelName: me.name, admin: me.admin, role: "partner", otherName: other.name, shared: true, partner: other.contact });
         }
       }
     }

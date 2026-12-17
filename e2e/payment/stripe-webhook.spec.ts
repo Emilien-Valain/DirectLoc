@@ -760,7 +760,7 @@ test.describe("Paiement — Webhook Stripe sur un Dossier de plusieurs chambres"
       const alerts = () => sink.mails.filter((m) => mailSubject(m).includes("remboursement partiel"));
       await expect.poll(() => alerts().length).toBe(admins.length);
       expect(alerts().flatMap((m) => m.to).sort()).toEqual([...admins].sort());
-      expect(mailBody(alerts()[0])).toContain("<strong>Chambre Dossier Test 2</strong> (270.00 &euro;)");
+      expect(mailBody(alerts()[0])).toContain("<strong>Chambre Dossier Test 2</strong> (270,00 €)");
 
       // Re-livraison : plus rien à confirmer, pas d'alerte en double.
       expect((await post(request, "checkout.session.completed", sessionId, { dossierId, tenantId })).status()).toBe(200);

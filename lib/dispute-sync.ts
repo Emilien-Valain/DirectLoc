@@ -1,4 +1,5 @@
 import type Stripe from "stripe";
+import { adminOrigin } from "@/lib/admin-url";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { bookings, disputes } from "@/db/schema";
@@ -100,7 +101,7 @@ async function alertDispute(tenantId: string, dossierId: string, amount: string,
       .limit(1);
     const ctx = first ? await loadEmailContext(first.id, tenantId) : null;
     if (!ctx) return;
-    const { guestName, guestEmail, hotelName, config, checkIn, checkOut } = ctx.emailData;
+    const { guestName, guestEmail, hotelName, checkIn, checkOut, siteDomain } = ctx.emailData;
     for (const adminEmail of await tenantAdminEmails(tenantId)) {
       await sendDisputeAlert({
         tenantId,
@@ -108,7 +109,7 @@ async function alertDispute(tenantId: string, dossierId: string, amount: string,
         guestName,
         guestEmail,
         hotelName,
-        config,
+        admin: adminOrigin(siteDomain),
         checkIn,
         checkOut,
         amount,

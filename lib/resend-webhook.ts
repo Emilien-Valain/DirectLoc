@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { adminOrigin } from "@/lib/admin-url";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { bookings, dossiers } from "@/db/schema";
@@ -163,14 +164,15 @@ export async function handleBouncedEmail(event: BouncedEvent): Promise<number> {
       ).map((b) => b.id);
       const ctx = await loadDossierEmailContext(ids, tenantId);
       if (!ctx) continue;
-      const { guestName, checkIn, checkOut, hotelName, config } = ctx.emailData;
+      const { guestName, checkIn, checkOut, hotelName, siteDomain } = ctx.emailData;
       for (const adminEmail of await tenantAdminEmails(tenantId)) {
         if (adminEmail.toLowerCase() === address) continue;
         await sendEmailBouncedAlert({
           tenantId,
           adminEmail,
           hotelName,
-          config,
+          admin: adminOrigin(siteDomain),
+          dossierId,
           guestName,
           guestEmail: address,
           guestPhone: ctx.guestPhone,

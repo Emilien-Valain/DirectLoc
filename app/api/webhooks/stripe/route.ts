@@ -21,6 +21,7 @@ import { isUuid } from "@/lib/validation";
 import { notifyNetworkConfirmation } from "@/lib/network-notify";
 import { loadDossierEmailContext, loadEmailContext } from "@/lib/queries/bookings";
 import { reportError } from "@/lib/error-reporting";
+import { adminOrigin } from "@/lib/admin-url";
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
@@ -150,6 +151,8 @@ export async function POST(request: NextRequest) {
               ...ctx.emailData,
               guestPhone: ctx.guestPhone,
               adminEmail,
+              dossierId,
+              admin: adminOrigin(ctx.emailData.siteDomain),
             });
           }
         }
@@ -245,7 +248,7 @@ async function alertPaidAfterCancellation(dossierId: string, tenantId: string, s
     const ctx = first ? await loadEmailContext(first, tenantId) : null;
     if (!ctx) return;
     for (const adminEmail of await tenantAdminEmails(tenantId)) {
-      await sendPaidAfterCancellationAlert({ ...ctx.emailData, adminEmail, stripePaymentId });
+      await sendPaidAfterCancellationAlert({ ...ctx.emailData, adminEmail, stripePaymentId, dossierId, admin: adminOrigin(ctx.emailData.siteDomain) });
     }
   } catch (emailError) {
     console.error("Erreur envoi alerte paiement après annulation:", emailError);
@@ -282,7 +285,7 @@ async function alertPartialRefund(
     if (!ctx) return;
     const cancelledRooms = cancelled.map((r) => ({ name: r.name, total: parseFloat(r.total).toFixed(2) }));
     for (const adminEmail of await tenantAdminEmails(tenantId)) {
-      await sendPaidAfterCancellationAlert({ ...ctx.emailData, adminEmail, stripePaymentId, cancelledRooms });
+      await sendPaidAfterCancellationAlert({ ...ctx.emailData, adminEmail, stripePaymentId, cancelledRooms, dossierId, admin: adminOrigin(ctx.emailData.siteDomain) });
     }
   } catch (emailError) {
     console.error("Erreur envoi alerte remboursement partiel:", emailError);

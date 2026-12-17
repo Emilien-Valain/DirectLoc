@@ -64,7 +64,7 @@ const sends: [string, () => Promise<unknown>][] = [
   ["Lien de paiement", () => email.sendPaymentLinkEmail({ ...multi, url: "https://directloc.app/payer/exemple" })],
   ["Remboursement", () => email.sendRefundNotice({ ...base, amount: 120 })],
   ["Merci après séjour", () => email.sendPostStayThankYou(single)],
-  ["Mot de passe oublié", () => email.sendPasswordResetEmail({ userName: "Emilien", userEmail: to, resetUrl: "https://directloc.app/reset?token=exemple", hotelName: base.hotelName, config, tenantId })],
+  ["Mot de passe oublié", () => email.sendPasswordResetEmail({ userName: "Emilien", userEmail: to, resetUrl: "https://directloc.app/reset?token=exemple", hotelName: base.hotelName, tenantId })],
   ["Demande de rappel (vitrine)", () => { process.env.OPERATOR_EMAIL = to; return email.sendCallbackRequest({ name: "Jean Test", phone: "06 00 00 00 00", place: "Gîte du Moulin, Sarlat", ref: "partenaire-x" }); }],
 ];
 

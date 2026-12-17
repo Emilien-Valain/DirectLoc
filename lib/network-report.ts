@@ -4,6 +4,7 @@
  * Idempotent : la ligne `network_reports (tenant, mois)` est réservée avant l'envoi, un rejeu du cron n'envoie rien.
  */
 import { eq } from "drizzle-orm";
+import { adminOrigin } from "@/lib/admin-url";
 import { db } from "@/lib/db";
 import { networkReports, tenants } from "@/db/schema";
 import { networkCounts } from "@/lib/network";
@@ -11,7 +12,6 @@ import { sendNetworkMonthlyReport } from "@/lib/email";
 import { tenantAdminEmails } from "@/lib/refund-sync";
 import { DEMO_TENANT_SLUG } from "@/lib/demo";
 import { startOfMonth } from "@/lib/date-windows";
-import type { TenantConfig } from "@/lib/tenant-context";
 import { reportError } from "@/lib/error-reporting";
 
 /** Fenêtre UTC du mois précédent `now` : [1er minuit, 1er du mois courant minuit[ et son code « YYYY-MM ». */
@@ -27,7 +27,7 @@ export function previousMonthWindow(now: Date = new Date()) {
 export async function sendMonthlyNetworkReports(now: Date = new Date()) {
   const { from, to, month, monthLabel } = previousMonthWindow(now);
   const out = { month, reported: 0, skipped: 0, errors: 0 };
-  const all = await db.select({ id: tenants.id, slug: tenants.slug, name: tenants.name, config: tenants.config }).from(tenants);
+  const all = await db.select({ id: tenants.id, slug: tenants.slug, name: tenants.name, domain: tenants.domain }).from(tenants);
   for (const t of all) {
     if (DEMO_TENANT_SLUG && t.slug === DEMO_TENANT_SLUG) continue;
     try {
@@ -43,7 +43,7 @@ export async function sendMonthlyNetworkReports(now: Date = new Date()) {
       }
       try {
         for (const adminEmail of await tenantAdminEmails(t.id)) {
-          await sendNetworkMonthlyReport({ adminEmail, tenantId: t.id, hotelName: t.name, config: (t.config ?? {}) as TenantConfig, monthLabel, ...c });
+          await sendNetworkMonthlyReport({ adminEmail, tenantId: t.id, hotelName: t.name, admin: adminOrigin(t.domain), monthLabel, ...c });
         }
         out.reported++;
       } catch (e) {
