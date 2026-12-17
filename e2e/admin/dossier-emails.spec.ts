@@ -381,12 +381,11 @@ test.describe("Emails par Dossier", () => {
       expect(mailSubject(mails()[0])).toContain("Annulation partielle");
       const partial = mailBody(mails()[0]);
       // Chambre annulée, chambre maintenue, nouveau total = la chambre maintenue ; remboursement par l'hôte.
-      expect(partial).toContain(NAME_B);
-      expect(partial).toContain("150.50 &euro;");
-      expect(partial).toContain(NAME_A);
-      expect(partial).toContain("Nouveau total");
-      expect(partial).toContain("270.00 &euro;");
-      expect(partial).toContain("remboursement est effectu");
+      const partialText = mailPlainText(mails()[0]) ?? "";
+      expect(partialText.replace(/\s+/g, " ")).toContain(`Chambre annulée ${NAME_B} : 150,50 €`);
+      expect(partialText.replace(/\s+/g, " ")).toContain(`Chambre maintenue ${NAME_A} : 270,00 €`);
+      expect(partialText).toContain("Nouveau total : 270,00 €");
+      expect(partialText).toContain("le remboursement est effectué directement par l'établissement");
       expect(partial).not.toContain("<script>alert(1)</script>");
 
       await page.getByRole("button", { name: "Annuler tout le Dossier" }).click();
@@ -397,7 +396,7 @@ test.describe("Emails par Dossier", () => {
       const total = mailBody(mails()[1]);
       expect(total).toContain(NAME_A);
       expect(total).not.toContain(NAME_B);
-      expect(total).toContain("par l'&eacute;tablissement");
+      expect(mailPlainText(mails()[1])).toContain("Motif : Annulée par l'établissement");
     } finally {
       await sink.stop();
     }
@@ -456,7 +455,8 @@ test.describe("Emails par Dossier", () => {
       const body = mailBody(confirmations()[0]);
       expect(body).toContain(NAME_A);
       expect(body).toContain(NAME_B);
-      expect(mailPlainText(confirmations()[0]) ?? "").toContain("Total payé : 420,50 €");
+      // Dossier sans paiement en ligne (confirmé à la main) : « Total du séjour », pas « Total payé ».
+      expect(mailPlainText(confirmations()[0]) ?? "").toContain("Total du séjour : 420,50 €");
       expect(body).not.toContain("<script>alert(1)</script>");
       expect(dialog).toBe(false);
       // Pas d'alerte admin : seul le voyageur reçoit le renvoi.

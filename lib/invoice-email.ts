@@ -20,7 +20,7 @@ export async function emailInvoiceToGuest(tenantId: string, dossierId: string, i
   const to = invoice.snapshot.buyer.email ?? ctx?.emailData.guestEmail;
   if (!ctx || !to?.trim()) return "no-email";
   await sendInvoiceEmail(
-    { guestName: invoice.snapshot.buyer.guestName, guestEmail: to, hotelName: ctx.emailData.hotelName, config: ctx.emailData.config, tenantId },
+    { ...ctx.emailData, guestName: invoice.snapshot.buyer.guestName, guestFirstName: undefined, guestEmail: to, tenantId },
     await invoiceAttachment(invoice),
   );
   return "sent";

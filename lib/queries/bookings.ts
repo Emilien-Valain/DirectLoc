@@ -280,6 +280,15 @@ export async function loadDossierEmailContext(bookingIds: string[], tenantId: st
     extras: e.extras,
   }));
   const total = ctxs.reduce((sum, c) => sum + parseFloat(c.booking.totalPrice), 0);
+  // Payé en ligne (« Total payé ») : un paiement Stripe abouti sur le Dossier, même remboursé depuis.
+  const dossierId = ctxs[0].booking.dossierId;
+  const [paid] = dossierId
+    ? await db
+        .select({ id: payments.id })
+        .from(payments)
+        .where(and(eq(payments.dossierId, dossierId), eq(payments.tenantId, tenantId), inArray(payments.status, ["paid", "refunded"])))
+        .limit(1)
+    : [];
   return {
     bookings: ctxs.map((c) => c.booking),
     guestPhone: ctxs[0].booking.guestPhone,
@@ -295,6 +304,7 @@ export async function loadDossierEmailContext(bookingIds: string[], tenantId: st
       tenantId,
       siteDomain: first.siteDomain,
       hostAccountEmail: first.hostAccountEmail,
+      paidOnline: !!paid,
       rooms,
       totalPrice: total.toFixed(2),
     },

@@ -8,23 +8,54 @@
 import { guestSubject } from "@/lib/email-kinds";
 import { htmlToText } from "@/lib/email-text";
 import { greeting, initials, townName } from "@/lib/place";
-import { confirmationContent, type Block, type ConfirmationInput, type EmailContent, type RecapItem } from "@/lib/email/content";
+import * as C from "@/lib/email/content";
+import type { Block, EmailContent, RecapItem } from "@/lib/email/content";
+import { euros, inDays } from "@/lib/email/format";
 import { escapeHtml as e, table } from "@/lib/email/html";
 import type { HeaderContext, World, Zone } from "@/lib/email/world";
+import type { DossierEmailData, GuestEmailHost } from "@/lib/email/types";
 import { worldFor } from "@/lib/email/worlds";
 
-/** Entrée de chaque type d'email porté sur le nouveau rendu. */
-type Inputs = {
-  confirmation: ConfirmationInput;
+/** Entrée de chaque type d'email voyageur (mêmes clés que `guestSubject`). */
+export type GuestEmailInputs = {
+  confirmation: C.ConfirmationInput;
+  modification: DossierEmailData;
+  payment_link: C.PaymentLinkInput;
+  cancellation: C.CancellationInput;
+  partial_cancellation: C.PartialCancellationInput;
+  refund: C.RefundInput;
+  reminder: C.ReminderInput;
+  thank_you: C.ThankYouInput;
+  invoice: C.InvoiceInput;
+  credit_note: C.CreditNoteInput;
 };
-export type RenderedKind = keyof Inputs;
+export type RenderedKind = keyof GuestEmailInputs;
 
-const CONTENT: { [K in RenderedKind]: (d: Inputs[K], now: Date) => EmailContent } = {
-  confirmation: confirmationContent,
+const CONTENT: { [K in RenderedKind]: (d: GuestEmailInputs[K], now: Date) => EmailContent } = {
+  confirmation: C.confirmationContent,
+  modification: C.modificationContent,
+  payment_link: C.paymentLinkContent,
+  cancellation: C.cancellationContent,
+  partial_cancellation: C.partialCancellationContent,
+  refund: C.refundContent,
+  reminder: C.reminderContent,
+  thank_you: C.thankYouContent,
+  invoice: C.invoiceContent,
+  credit_note: C.creditNoteContent,
 };
 
-const SUBJECT: { [K in RenderedKind]: (d: Inputs[K]) => string } = {
+/** Objets : `guestSubject` reste la seule source (le webhook Resend classe les refus par objet). */
+const SUBJECT: { [K in RenderedKind]: (d: GuestEmailInputs[K]) => string } = {
   confirmation: (d) => guestSubject.confirmation(d.hotelName),
+  modification: (d) => guestSubject.modification(d.hotelName),
+  payment_link: (d) => guestSubject.payment_link(d.hotelName),
+  cancellation: (d) => guestSubject.cancellation(d.hotelName),
+  partial_cancellation: (d) => guestSubject.partial_cancellation(d.hotelName),
+  refund: (d) => guestSubject.refund(euros(d.amount).replace(" €", ""), d.hotelName),
+  reminder: (d) => guestSubject.reminder(inDays(d.daysUntil), d.hotelName),
+  thank_you: (d) => guestSubject.thank_you(d.hotelName),
+  invoice: (d) => guestSubject.invoice(d.number, d.hotelName),
+  credit_note: (d) => guestSubject.credit_note(d.number, d.hotelName),
 };
 
 // ─── Récap et bloc pratique ──────────────────────────────────────────────────
@@ -41,6 +72,8 @@ function recapTable(w: World, items: RecapItem[]): string {
         const num = it.num ? r.roomNum(it.num) : "";
         const people = it.people && it.price ? ` <span style="${r.opt}text-transform:none;letter-spacing:0;white-space:nowrap;">· ${e(it.people)}</span>` : "";
         const right = it.price ? e(it.price) : it.people ? `<span style="${r.value}">${e(it.people)}</span>` : "";
+        // Sans valeur à droite : une seule cellule (sinon « Chambre : » orphelin dans la version texte).
+        if (!right) return `<tr><td colspan="2" style="padding:16px 0 10px 0;${r.rule}${r.room}">${num}${e(it.name)}</td></tr>`;
         return `<tr><td valign="bottom" style="padding:16px 0 10px 0;${r.rule}${r.room}">${num}${e(it.name)}${people}</td><td align="right" valign="bottom" style="padding:16px 0 10px 16px;white-space:nowrap;text-align:right;${r.rule}${r.price}">${right}</td></tr>`;
       }
       case "opt":
@@ -167,7 +200,7 @@ function document(w: World, subject: string, content: EmailContent, header: Head
 export type RenderedEmail = { subject: string; html: string; text: string };
 
 /** L'email `kind` pour ce Dossier, dans le monde de l'hôte (ou `world` imposé : exemples, tests). */
-export function renderGuestEmail<K extends RenderedKind>(kind: K, data: Inputs[K], o: { world?: World; now?: Date } = {}): RenderedEmail {
+export function renderGuestEmail<K extends RenderedKind>(kind: K, data: GuestEmailInputs[K], o: { world?: World; now?: Date } = {}): RenderedEmail {
   const config = data.config ?? {};
   const w = o.world ?? worldFor(config);
   const content = CONTENT[kind](data, o.now ?? new Date());
@@ -189,4 +222,9 @@ export function renderGuestEmail<K extends RenderedKind>(kind: K, data: Inputs[K
     siteDomain: data.siteDomain,
   });
   return { subject, html, text: htmlToText(html) };
+}
+
+/** Reply-To des emails voyageur : toujours l'hôte — son email de contact, sinon celui de son compte. */
+export function guestReplyTo(d: Pick<GuestEmailHost, "config" | "hostAccountEmail">): string | undefined {
+  return d.config?.email?.trim() || d.hostAccountEmail?.trim() || undefined;
 }

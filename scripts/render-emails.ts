@@ -6,8 +6,8 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { TEMPLATE_NAMES } from "@/lib/tenant-context";
-import { renderGuestEmail } from "@/lib/email/build";
+import { TEMPLATE_NAMES, type TenantConfig } from "@/lib/tenant-context";
+import { renderGuestEmail, type RenderedEmail } from "@/lib/email/build";
 import type { DossierEmailData } from "@/lib/email/types";
 
 const out = process.argv[2] ?? ".email-samples";
@@ -18,7 +18,7 @@ const day = (offset: number) => {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + offset));
 };
 
-const config = {
+const config: TenantConfig = {
   primaryColor: "#2A5C40",
   secondaryColor: "#F3EFE9",
   address: "12 rue des Tilleuls, 22100 Dinan",
@@ -28,6 +28,8 @@ const config = {
   checkOutTime: "11:00",
   accessLines: ["Gare de Dinan : 10 min", "Saint-Malo : 30 min"],
   reviewUrl: "https://g.page/r/exemple",
+  reminderMessage: "Le code du portail est 4821.\nParking dans la cour.",
+  postStayMessage: "Merci {prenom} ! Au plaisir de vous revoir à {etablissement}.",
   confirmationMessage: "Bonjour {prenom}, l'arrivée se fait à partir de 16 h.\nLe code du portail vous sera envoyé la veille.",
 };
 
@@ -58,17 +60,37 @@ const twoRooms: DossierEmailData = {
 };
 const oneRoom: DossierEmailData = { ...twoRooms, checkIn: day(3), checkOut: day(5), nights: 2, rooms: [twoRooms.rooms[0]], totalPrice: "345.00" };
 
-const samples: [string, DossierEmailData][] = [
-  ["confirmation-2-chambres", twoRooms],
-  ["confirmation-1-chambre", oneRoom],
-];
+const host = { ...twoRooms, rooms: undefined, totalPrice: undefined, nights: undefined };
+const kept = { name: "Chambre Glycine", total: "345.00" };
+const gone = { name: "Suite Tilleul", total: "420.00" };
 
+/** Un exemple par type d'email (et la confirmation d'une chambre), données ci-dessus. */
+const samples = (config: TenantConfig): [string, () => RenderedEmail][] => {
+  const d = { ...twoRooms, config };
+  const h = { ...host, config };
+  return [
+    ["confirmation-2-chambres", () => renderGuestEmail("confirmation", { ...d, paidOnline: true, confirmationMessage: config.confirmationMessage })],
+    ["confirmation-1-chambre", () => renderGuestEmail("confirmation", { ...oneRoom, config, paidOnline: false, confirmationMessage: config.confirmationMessage })],
+    ["modification", () => renderGuestEmail("modification", d)],
+    ["lien-paiement", () => renderGuestEmail("payment_link", { ...d, url: "https://maison-tilleuls.fr/payer/exemple" })],
+    ["annulation", () => renderGuestEmail("cancellation", { ...h, checkIn: d.checkIn, checkOut: d.checkOut, roomNames: [kept.name, gone.name], reason: "admin" })],
+    ["annulation-paiement-expire", () => renderGuestEmail("cancellation", { ...h, checkIn: d.checkIn, checkOut: d.checkOut, roomNames: [kept.name], reason: "payment_expired" })],
+    ["annulation-partielle", () => renderGuestEmail("partial_cancellation", { ...h, checkIn: d.checkIn, checkOut: d.checkOut, cancelledRooms: [gone], keptRooms: [kept], newTotal: "345.00" })],
+    ["remboursement", () => renderGuestEmail("refund", { ...h, checkIn: d.checkIn, checkOut: d.checkOut, amount: 420 })],
+    ["rappel", () => renderGuestEmail("reminder", { ...d, checkIn: day(2), checkOut: day(5), daysUntil: 2 })],
+    ["merci", () => renderGuestEmail("thank_you", { ...d, checkIn: day(-3), checkOut: day(0), invoiceNumber: "F-2027-0042" })],
+    ["facture", () => renderGuestEmail("invoice", { ...h, number: "F-2027-0042" })],
+    ["avoir", () => renderGuestEmail("credit_note", { ...h, number: "A-2027-0003", invoiceNumber: "F-2027-0042" })],
+  ];
+};
+
+let count = 0;
 for (const template of TEMPLATE_NAMES) {
-  for (const [name, data] of samples) {
-    const withTemplate = { ...data, config: { ...config, template } };
-    const { subject, html, text } = renderGuestEmail("confirmation", { ...withTemplate, confirmationMessage: config.confirmationMessage });
+  for (const [name, render] of samples({ ...config, template })) {
+    const { subject, html, text } = render();
     writeFileSync(join(out, `${name}-${template}.html`), html);
     writeFileSync(join(out, `${name}-${template}.txt`), `Objet : ${subject}\n\n${text}`);
+    count++;
   }
 }
-console.log(`${TEMPLATE_NAMES.length * samples.length} exemples écrits dans ${out}/`);
+console.log(`${count} exemples écrits dans ${out}/`);

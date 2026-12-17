@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { bound, contrast, mix } from "@/lib/email/colors";
-import { renderGuestEmail } from "@/lib/email/build";
+import { guestReplyTo, renderGuestEmail, type GuestEmailInputs, type RenderedKind } from "@/lib/email/build";
 import { arrivalDay, stayRange } from "@/lib/email/format";
 import { guestSubject } from "@/lib/email-kinds";
 import { EMAIL_WORLDS, worldFor } from "@/lib/email/worlds";
@@ -185,5 +185,135 @@ test.describe("Dates du titre et du séjour", () => {
     expect(stayRange(day("2027-05-14"), day("2027-05-17"))).toBe("du 14 au 17 mai 2027");
     expect(stayRange(day("2027-04-30"), day("2027-05-02"))).toBe("du 30 avril au 2 mai 2027");
     expect(stayRange(day("2026-12-31"), day("2027-01-01"))).toBe("du 31 décembre 2026 au 1 janvier 2027");
+  });
+});
+
+// ─── Les 10 types d'email voyageur (issue emails-voyageur/02) ────────────────
+
+const host = { guestName: twoRooms.guestName, guestFirstName: "Claire", guestEmail: twoRooms.guestEmail, hotelName: twoRooms.hotelName, config, tenantId: twoRooms.tenantId, siteDomain: "maison-tilleuls.fr" };
+const stay = { checkIn: twoRooms.checkIn, checkOut: twoRooms.checkOut };
+
+const ALL: { [K in RenderedKind]: GuestEmailInputs[K] } = {
+  confirmation: { ...twoRooms, paidOnline: true },
+  modification: twoRooms,
+  payment_link: { ...twoRooms, url: "https://maison-tilleuls.fr/payer/tok_123" },
+  cancellation: { ...host, ...stay, roomNames: ["Chambre Glycine", "Suite Tilleul"], reason: "admin" },
+  partial_cancellation: { ...host, ...stay, cancelledRooms: [{ name: "Suite Tilleul", total: "420.00" }], keptRooms: [{ name: "Chambre Glycine", total: "345.00" }], newTotal: "345.00" },
+  refund: { ...host, ...stay, amount: 25 },
+  reminder: { ...twoRooms, daysUntil: 2, config: { ...config, reminderMessage: "Code : {code_acces}\nÀ bientôt {prenom}" } },
+  thank_you: { ...twoRooms, invoiceNumber: "F-2027-0042", config: { ...config, reviewUrl: "https://g.page/r/avis", postStayMessage: "Merci {prenom} !" } },
+  invoice: { ...host, number: "F-2027-0042" },
+  credit_note: { ...host, number: "A-2027-0003", invoiceNumber: "F-2027-0042" },
+};
+const render = <K extends RenderedKind>(kind: K, d: Partial<GuestEmailInputs[K]> = {}) => renderGuestEmail(kind, { ...ALL[kind], ...d } as GuestEmailInputs[K], { now: NOW });
+const buttons = (html: string) => (html.match(/<a [^>]*style="display:block;/g) ?? []).length;
+
+test.describe("Les 10 emails voyageur", () => {
+  test("chaque type × chaque template : objet de guestSubject, délivrable, au plus un bouton, Reply-To incité", () => {
+    const subjects: Record<RenderedKind, string> = {
+      confirmation: guestSubject.confirmation(host.hotelName),
+      modification: guestSubject.modification(host.hotelName),
+      payment_link: guestSubject.payment_link(host.hotelName),
+      cancellation: guestSubject.cancellation(host.hotelName),
+      partial_cancellation: guestSubject.partial_cancellation(host.hotelName),
+      refund: guestSubject.refund("25,00", host.hotelName),
+      reminder: guestSubject.reminder("dans 2 jours", host.hotelName),
+      thank_you: guestSubject.thank_you(host.hotelName),
+      invoice: guestSubject.invoice("F-2027-0042", host.hotelName),
+      credit_note: guestSubject.credit_note("A-2027-0003", host.hotelName),
+    };
+    for (const kind of Object.keys(ALL) as RenderedKind[]) {
+      for (const template of TEMPLATE_NAMES) {
+        const { subject, html, text } = render(kind, { config: { ...ALL[kind].config, template } } as never);
+        expect(subject, kind).toBe(subjects[kind]);
+        expectDeliverable(html, text);
+        expect(buttons(html), kind).toBeLessThanOrEqual(1);
+        expect(text, kind).toContain("Une question ? Répondez simplement à cet email");
+      }
+    }
+  });
+
+  test("« Total payé » seulement si payé en ligne ; modification : « Total du séjour »", () => {
+    expect(render("confirmation", { paidOnline: true }).text).toContain("Total payé : 765,00 €");
+    expect(render("confirmation", { paidOnline: false }).text).toContain("Total du séjour : 765,00 €");
+    expect(render("modification").text).toContain("Total du séjour : 765,00 €");
+  });
+
+  test("lien de paiement : un bouton, lien de secours dont le texte EST l'URL, montant à régler", () => {
+    const { html, text } = render("payment_link");
+    expect(buttons(html)).toBe(1);
+    expect(text).toContain("Payer ma réservation (https://maison-tilleuls.fr/payer/tok_123)");
+    expect(text).toContain("Copiez ce lien dans votre navigateur : https://maison-tilleuls.fr/payer/tok_123");
+    expect(text).toContain("Montant à régler : 765,00 €");
+    // URL piégée : échappée, jamais une balise.
+    expect(render("payment_link", { url: 'https://x.fr/"><script>alert(1)</script>' }).html).not.toContain("<script>");
+  });
+
+  test("annulation : par l'établissement vs paiement non finalisé (texte et motif) ; chambres sans « : » orphelin", () => {
+    const admin = render("cancellation").text;
+    expect(admin).toContain("La Maison des Tilleuls a annulé votre réservation du 14 au 17 mai 2027.");
+    expect(admin).toContain("Motif : Annulée par l'établissement");
+    expect(admin).toMatch(/^Chambre Glycine$/m);
+    const expired = render("cancellation", { reason: "payment_expired", roomNames: ["Chambre Glycine"] }).text;
+    expect(expired).toContain("Le paiement n'a pas été finalisé dans le délai imparti");
+    expect(expired).toContain("Motif : Paiement non finalisé");
+    expect(expired).not.toContain("a annulé");
+  });
+
+  test("annulation partielle : chambres annulées / maintenues avec prix, nouveau total, singulier et pluriel", () => {
+    const one = render("partial_cancellation").text;
+    expect(one).toContain("Chambre annulée\n\nSuite Tilleul : 420,00 €");
+    expect(one).toContain("Chambre maintenue\n\nChambre Glycine : 345,00 €");
+    expect(one).toContain("Nouveau total : 345,00 €");
+    expect(one).toContain("Si vous aviez déjà payé cette chambre");
+    const many = render("partial_cancellation", {
+      cancelledRooms: [{ name: "A", total: "1.00" }, { name: "B", total: "2.00" }],
+      keptRooms: [{ name: "C", total: "3.00" }, { name: "D", total: "4.00" }],
+    }).text;
+    expect(many).toContain("Chambres annulées");
+    expect(many).toContain("Chambres maintenues");
+    expect(many).toContain("ces chambres");
+  });
+
+  test("remboursement : montant dans l'objet et le texte, délai bancaire", () => {
+    const { text } = render("refund", { amount: 1234.5 });
+    expect(text).toContain("vous rembourse 1234,50 €");
+    expect(text).toContain("5 à 10 jours ouvrés");
+  });
+
+  test("rappel : séjour sans prix, message de rappel avec variables, « Pour venir » (adresse, accès, téléphone)", () => {
+    const { text } = render("reminder");
+    expect(text).toContain("Votre séjour à La Maison des Tilleuls commence dans 2 jours.");
+    expect(text).toContain("Chambre Glycine : 2 pers.");
+    expect(text).not.toMatch(/€/);
+    expect(text).toContain("Code : {code_acces}\nÀ bientôt Claire");
+    expect(text).toContain("Adresse : 12 rue des Tilleuls, 22100 Dinan");
+    expect(text).toContain("Téléphone : 02 96 00 00 00");
+    expect(render("reminder", { daysUntil: 1 }).subject).toBe(guestSubject.reminder("demain", host.hotelName));
+    // Sans adresse, accès ni téléphone : pas de bloc « Pour venir ».
+    expect(render("reminder", { config: { primaryColor: "#2A5C40" } }).text).not.toContain("Pour venir");
+  });
+
+  test("remerciement : facture citée si jointe, message après séjour, bouton d'avis seulement avec un lien", () => {
+    const full = render("thank_you");
+    expect(full.text).toContain("Facture : n° F-2027-0042, en pièce jointe (PDF)");
+    expect(full.text).toContain("Merci Claire !");
+    expect(full.text).toContain("Laisser un avis (https://g.page/r/avis)");
+    const bare = render("thank_you", { invoiceNumber: undefined, config: { primaryColor: "#2A5C40" } });
+    expect(bare.text).not.toContain("Facture");
+    expect(bare.text).not.toContain("Laisser un avis");
+    expect(buttons(bare.html)).toBe(0);
+  });
+
+  test("facture et avoir : numéros cités, numéro piégé échappé", () => {
+    expect(render("invoice").text).toContain("la facture n° F-2027-0042");
+    expect(render("credit_note").text).toContain("l'avoir n° A-2027-0003, qui corrige la facture n° F-2027-0042");
+    expect(render("invoice", { number: "<b>x</b>" }).html).not.toContain("<b>x</b>");
+  });
+
+  test("Reply-To : email de contact, sinon le compte de l'hôte, sinon rien", () => {
+    expect(guestReplyTo({ config: { email: " contact@h.fr " }, hostAccountEmail: "compte@h.fr" })).toBe("contact@h.fr");
+    expect(guestReplyTo({ config: {}, hostAccountEmail: "compte@h.fr" })).toBe("compte@h.fr");
+    expect(guestReplyTo({ config: { email: "  " }, hostAccountEmail: null })).toBeUndefined();
   });
 });

@@ -35,3 +35,6 @@ export function arrivalDay(checkIn: Date, now: Date = new Date()): string {
 }
 
 export const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
+
+/** « demain », « dans 7 jours ». */
+export const inDays = (n: number) => (n <= 1 ? "demain" : `dans ${n} jours`);

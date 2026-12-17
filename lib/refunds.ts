@@ -65,8 +65,7 @@ export async function notifyGuestRefund(tenantId: string, dossierId: string, amo
       .limit(1);
     const ctx = first ? await loadEmailContext(first.id, tenantId) : null;
     if (!ctx) return false;
-    const { guestName, guestEmail, hotelName, config, checkIn, checkOut } = ctx.emailData;
-    await sendRefundNotice({ tenantId, guestName, guestEmail, hotelName, config, checkIn, checkOut, amount });
+    await sendRefundNotice({ ...ctx.emailData, amount });
     return true;
   } catch (e) {
     console.error("Erreur envoi email remboursement:", e);

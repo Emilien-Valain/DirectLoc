@@ -202,7 +202,7 @@ test("démo : Refund en test sur la plateforme (sans Stripe-Account) et aucun em
     await expect.poll(() => sink.mails.filter((m) => m.to.includes(EMAIL)).length).toBe(1);
     const mail = sink.mails.find((m) => m.to.includes(EMAIL))!;
     expect(mailSubject(mail)).toMatch(/^Remboursement de 25,00 € pour votre réservation — /);
-    expect(mailBody(mail)).toContain("5 &agrave; 10 jours");
+    expect(mailBody(mail)).toContain("5 à 10 jours");
   } finally {
     await sink.stop();
     const { rows } = await pool.query("SELECT id FROM dossiers WHERE tenant_id = $1 AND guest_email = $2", [demoId, EMAIL]);

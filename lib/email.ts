@@ -1,13 +1,12 @@
 import nodemailer from "nodemailer";
 import type { TenantConfig } from "@/lib/tenant-context";
 import { isDemoTenant } from "@/lib/demo";
-import { emailVariables, fillTemplate, type EmailTemplateContext } from "@/lib/email-template";
 import { icalErrorLabel } from "@/lib/ical-error-labels";
 import { htmlToText, senderName } from "@/lib/email-text";
-import { BOUNCE_LABELS, guestSubject, type BounceKind } from "@/lib/email-kinds";
-import { renderGuestEmail } from "@/lib/email/build";
-import { generalContext, stayOf } from "@/lib/email/messages";
-import type { BookingEmailData, DossierEmailData, EmailExtraLine } from "@/lib/email/types";
+import { BOUNCE_LABELS, type BounceKind } from "@/lib/email-kinds";
+import { guestReplyTo, renderGuestEmail, type GuestEmailInputs, type RenderedKind } from "@/lib/email/build";
+import type { CancellationInput, PartialCancellationInput, RefundInput } from "@/lib/email/content";
+import type { BookingEmailData, DossierEmailData, EmailExtraLine, GuestEmailHost } from "@/lib/email/types";
 
 export type { DossierEmailData, RoomEmailData } from "@/lib/email/types";
 
@@ -40,10 +39,6 @@ function escapeHtml(text: string): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
-}
-
-function nl2br(text: string): string {
-  return escapeHtml(text).replace(/\n/g, "<br>");
 }
 
 // ─── Template email brandé ──────────────────────────────────────────────────
@@ -193,66 +188,14 @@ function renderBookingSummaryTable(data: {
 </table>`;
 }
 
-/**
- * Message saisi par l'hôte, variables remplacées puis échappé, dans l'encadré
- * aux couleurs de l'établissement. Vide → rien.
- */
-function renderCustomMessage(
-  text: string | null | undefined,
-  data: Omit<EmailTemplateContext, "hotelName"> & { hotelName: string; config?: TenantConfig },
-): string {
-  if (!text?.trim()) return "";
-  const filled = fillTemplate(text.trim(), emailVariables(data));
-  return `<p style="margin: 24px 0; padding: 20px; background-color: ${data.config?.secondaryColor ?? "#faf8f5"}; border-left: 3px solid ${data.config?.primaryColor ?? "#1c1917"}; font-size: 15px; line-height: 1.6; color: #333;">${nl2br(filled)}</p>`;
-}
-
-// ─── Données d'un Dossier (ADR-0012) : un email pour toutes ses chambres ─────
-
-/** Message propre à chaque chambre, avec les variables de CETTE chambre. */
-const renderRoomMessages = (d: DossierEmailData) =>
-  d.rooms.map((r) => renderCustomMessage(r.roomMessage, { ...stayOf(d), ...r })).join("");
-
 const persons = (n?: number) => (n ? ` (${n} pers.)` : "");
 
-/** Récapitulatif avec prix : une chambre = le tableau historique ; plusieurs = une ligne (+ options) par chambre. */
-function renderDossierSummary(d: DossierEmailData, totalLabel = "Total pay&eacute;"): string {
-  if (d.rooms.length === 1) {
-    return renderBookingSummaryTable({ ...stayOf(d), ...d.rooms[0], totalPrice: d.totalPrice }, totalLabel);
-  }
-  const cell = "padding: 10px 0; border-bottom: 1px solid #e5e5e5; font-size: 15px;";
-  return `
-<table style="width: 100%; border-collapse: collapse; margin: 24px 0;">
-  <tr>
-    <td style="${cell} color: #666;">Arriv&eacute;e</td>
-    <td style="${cell} text-align: right;">${formatDate(d.checkIn)}</td>
-  </tr>
-  <tr>
-    <td style="${cell} color: #666;">D&eacute;part</td>
-    <td style="${cell} text-align: right;">${formatDate(d.checkOut)}</td>
-  </tr>
-  <tr>
-    <td style="${cell} color: #666;">Dur&eacute;e</td>
-    <td style="${cell} text-align: right;">${d.nights} nuit${d.nights > 1 ? "s" : ""}</td>
-  </tr>${d.rooms
-    .map(
-      (r) => `
-  <tr>
-    <td style="${cell} font-weight: 600;">${escapeHtml(r.roomName)}${persons(r.guestCount)}</td>
-    <td style="${cell} text-align: right; font-weight: 600;">${escapeHtml(r.totalPrice)} &euro;</td>
-  </tr>${renderExtraRows(r.extras, `${cell} padding-left: 16px;`)}`,
-    )
-    .join("")}
-  <tr>
-    <td style="padding: 10px 0; color: #666; font-weight: 600; font-size: 15px;">${totalLabel}</td>
-    <td style="padding: 10px 0; text-align: right; font-size: 20px; font-weight: 700;">${escapeHtml(d.totalPrice)} &euro;</td>
-  </tr>
-</table>`;
-}
 
-// ─── 1. Confirmation de réservation (client) ────────────────────────────────
+// ─── Emails voyageur : rendus dans le monde du site de l'hôte (lib/email/) ────
 
-export async function sendBookingConfirmation(data: DossierEmailData & { confirmationMessage?: string }) {
-  const { subject, html } = renderGuestEmail("confirmation", data);
+/** Rend l'email `kind` dans le monde de l'hôte et l'envoie au voyageur, au nom de l'hôte. */
+async function sendGuestEmail<K extends RenderedKind>(kind: K, data: GuestEmailInputs[K], attachments?: SendOptions["attachments"]) {
+  const { subject, html } = renderGuestEmail(kind, data);
   await sendEmail({
     tenantId: data.tenantId ?? null,
     to: data.guestEmail,
@@ -260,92 +203,58 @@ export async function sendBookingConfirmation(data: DossierEmailData & { confirm
     html,
     hotelName: data.hotelName,
     replyTo: guestReplyTo(data),
+    attachments,
   });
 }
 
-/** Reply-To des emails voyageur : toujours l'hôte (« Répondez simplement à cet email »). */
-function guestReplyTo(d: Pick<DossierEmailData, "config" | "hostAccountEmail">): string | undefined {
-  return d.config?.email?.trim() || d.hostAccountEmail || undefined;
-}
+/** Réservation d'une chambre (ancien format) → Dossier d'une chambre. */
+const asDossier = ({ roomName, totalPrice, extras, roomMessage, roomInfo, guestCount, roomCapacity, roomBeds, ...stay }: BookingEmailData): DossierEmailData => ({
+  ...stay,
+  rooms: [{ roomName, totalPrice, extras, roomMessage, roomInfo, guestCount, roomCapacity, roomBeds }],
+  totalPrice,
+});
 
-// ─── 1b. Séjour modifié par l'établissement (client) ───────────────────────
+export const sendBookingConfirmation = (data: DossierEmailData & { confirmationMessage?: string }) => sendGuestEmail("confirmation", data);
 
-/** « Une question ? » vers le contact de l'hôte : l'email part d'une adresse noreply, on ne propose jamais d'y répondre. */
-export function renderQuestionLine(config?: TenantConfig): string {
-  const p = '<p style="font-size: 15px; color: #333; line-height: 1.6;">';
-  if (config?.email) {
-    const e = escapeHtml(config.email);
-    return `${p}Une question ? &Eacute;crivez-nous &agrave; <a href="mailto:${e}" style="color: inherit;">${e}</a>.</p>`;
-  }
-  if (config?.phone) return `${p}Une question ? Appelez-nous au ${escapeHtml(config.phone)}.</p>`;
-  return "";
-}
-
-export async function sendBookingModification(data: BookingEmailData) {
-  const { guestName, guestEmail, hotelName, config } = data;
-
-  const body = `
-<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">Votre s&eacute;jour a &eacute;t&eacute; modifi&eacute;</h2>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;"><strong>${escapeHtml(hotelName)}</strong> a mis &agrave; jour votre r&eacute;servation. Voici le nouveau r&eacute;capitulatif :</p>
-${renderBookingSummaryTable(data, "Total du s&eacute;jour")}
-${renderQuestionLine(config)}`;
-
-  await sendEmail({
-    tenantId: data.tenantId ?? null,
-    to: guestEmail,
-    subject: guestSubject.modification(hotelName),
-    html: renderEmailLayout({ hotelName, config }, body),
-    hotelName,
-    replyTo: config?.email,
-  });
-}
-
-/** Dossier modifié par l'hôte (dates de toutes les chambres, chambre ajoutée) : le nouveau récapitulatif. */
-export async function sendDossierModification(data: DossierEmailData) {
-  const { guestName, guestEmail, hotelName, config } = data;
-  const body = `
-<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">Votre s&eacute;jour a &eacute;t&eacute; modifi&eacute;</h2>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;"><strong>${escapeHtml(hotelName)}</strong> a mis &agrave; jour votre r&eacute;servation. Voici le nouveau r&eacute;capitulatif :</p>
-${renderDossierSummary(data, "Total du s&eacute;jour")}
-${renderQuestionLine(config)}`;
-
-  await sendEmail({
-    tenantId: data.tenantId ?? null,
-    to: guestEmail,
-    subject: guestSubject.modification(hotelName),
-    html: renderEmailLayout({ hotelName, config }, body),
-    hotelName,
-    replyTo: config?.email,
-  });
-}
-
-// ─── 1c. Lien de paiement (client) ──────────────────────────────────────────
+/** Séjour modifié par l'établissement : le nouveau récapitulatif. */
+export const sendBookingModification = (data: BookingEmailData) => sendGuestEmail("modification", asDossier(data));
+export const sendDossierModification = (data: DossierEmailData) => sendGuestEmail("modification", data);
 
 /** Réservation saisie par l'hôte, à régler en ligne : récapitulatif + bouton vers `/payer/<token>`. */
-export async function sendPaymentLinkEmail(data: DossierEmailData & { url: string }) {
-  const { guestName, guestEmail, hotelName, config, url } = data;
-  const href = escapeHtml(url);
-  const body = `
-<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">Votre r&eacute;servation &agrave; r&eacute;gler en ligne</h2>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;"><strong>${escapeHtml(hotelName)}</strong> a enregistr&eacute; votre r&eacute;servation. Vous pouvez la r&eacute;gler en ligne, par carte, en toute s&eacute;curit&eacute;.</p>
-${renderDossierSummary(data, "Montant &agrave; r&eacute;gler")}
-<p style="margin: 24px 0; text-align: center;"><a href="${href}" style="display: inline-block; padding: 14px 28px; background: #1a1a1a; color: #fff; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 15px;">Payer ma r&eacute;servation</a></p>
-<p style="font-size: 13px; color: #666; line-height: 1.6;">Le bouton ne fonctionne pas ? Copiez ce lien dans votre navigateur : <a href="${href}" style="color: inherit; word-break: break-all;">${href}</a></p>
-<p style="font-size: 13px; color: #666; line-height: 1.6;">Si la r&eacute;servation change d&apos;ici l&agrave;, la page de paiement affiche toujours le montant &agrave; jour.</p>
-${renderQuestionLine(config)}`;
+export const sendPaymentLinkEmail = (data: DossierEmailData & { url: string }) => sendGuestEmail("payment_link", data);
 
-  await sendEmail({
-    tenantId: data.tenantId ?? null,
-    to: guestEmail,
-    subject: guestSubject.payment_link(hotelName),
-    html: renderEmailLayout({ hotelName, config }, body),
-    hotelName,
-    replyTo: config?.email,
-  });
-}
+/** Annulation de tout le séjour (par l'hôte ou paiement non finalisé). */
+export const sendBookingCancellation = (data: CancellationInput) => sendGuestEmail("cancellation", data);
+
+/** Annulation d'une ou plusieurs chambres, le reste du séjour maintenu. */
+export const sendPartialCancellation = (data: PartialCancellationInput) => sendGuestEmail("partial_cancellation", data);
+
+/** Remboursement (un email par remboursement, jamais depuis la démo). */
+export const sendRefundNotice = (data: RefundInput) => sendGuestEmail("refund", data);
+
+/** Rappel avant l'arrivée (J-2 par défaut, réglable par l'hôte). */
+export const sendCheckInReminder = (data: DossierEmailData & { daysUntil: number }) => sendGuestEmail("reminder", data);
+
+/** Facture à joindre à un email : numéro (cité dans le corps) et PDF rendu depuis l'instantané. */
+export type InvoiceAttachment = { number: string; filename: string; bytes: Uint8Array };
+
+const invoiceAttachment = (inv: InvoiceAttachment) => ({
+  filename: inv.filename,
+  content: Buffer.from(inv.bytes),
+  contentType: "application/pdf",
+});
+
+/** Remerciement après le séjour, facture en pièce jointe si elle est émise. */
+export const sendPostStayThankYou = (data: DossierEmailData, invoice?: InvoiceAttachment) =>
+  sendGuestEmail("thank_you", { ...data, invoiceNumber: invoice?.number }, invoice ? [invoiceAttachment(invoice)] : undefined);
+
+/** « Renvoyer par email » depuis la fiche Dossier : la facture seule, en pièce jointe. */
+export const sendInvoiceEmail = (data: GuestEmailHost, invoice: InvoiceAttachment) =>
+  sendGuestEmail("invoice", { ...data, number: invoice.number }, [invoiceAttachment(invoice)]);
+
+/** Avoir émis (remboursement, litige perdu, correction de l'hôte) : le PDF de l'avoir en pièce jointe. */
+export const sendCreditNoteEmail = (data: GuestEmailHost & { invoiceNumber: string }, creditNote: InvoiceAttachment) =>
+  sendGuestEmail("credit_note", { ...data, number: creditNote.number }, [invoiceAttachment(creditNote)]);
 
 // ─── 2. Notification admin ──────────────────────────────────────────────────
 
@@ -564,145 +473,6 @@ ${li(d.bookings, "r&eacute;servation confirm&eacute;e gr&acirc;ce au r&eacute;se
   });
 }
 
-// ─── 3. Annulation de réservation (client) ──────────────────────────────────
-
-type CancellationEmailData = {
-  guestName: string;
-  guestEmail: string;
-  /** Chambres annulées (une seule pour une réservation simple). */
-  roomNames: string[];
-  checkIn: Date;
-  checkOut: Date;
-  hotelName: string;
-  config?: TenantConfig;
-  reason: "admin" | "payment_expired";
-  tenantId: string;
-};
-
-export async function sendBookingCancellation(data: CancellationEmailData) {
-  const { guestName, guestEmail, roomNames, checkIn, checkOut, hotelName, config, reason } = data;
-
-  const reasonText =
-    reason === "admin"
-      ? "par l'&eacute;tablissement"
-      : "car le paiement n'a pas &eacute;t&eacute; finalis&eacute; dans le d&eacute;lai imparti";
-
-  const body = `
-<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">R&eacute;servation annul&eacute;e</h2>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Votre r&eacute;servation &agrave; <strong>${escapeHtml(hotelName)}</strong> a &eacute;t&eacute; annul&eacute;e ${reasonText}.</p>
-<table style="width: 100%; border-collapse: collapse; margin: 24px 0;">
-  <tr>
-    <td style="padding: 10px 0; border-bottom: 1px solid #e5e5e5; color: #666; font-size: 15px;">Chambre${roomNames.length > 1 ? "s" : ""}</td>
-    <td style="padding: 10px 0; border-bottom: 1px solid #e5e5e5; text-align: right; font-size: 15px;">${roomNames.map(escapeHtml).join("<br>")}</td>
-  </tr>
-  <tr>
-    <td style="padding: 10px 0; border-bottom: 1px solid #e5e5e5; color: #666; font-size: 15px;">Arriv&eacute;e pr&eacute;vue</td>
-    <td style="padding: 10px 0; border-bottom: 1px solid #e5e5e5; text-align: right; font-size: 15px;">${formatDate(checkIn)}</td>
-  </tr>
-  <tr>
-    <td style="padding: 10px 0; color: #666; font-size: 15px;">D&eacute;part pr&eacute;vu</td>
-    <td style="padding: 10px 0; text-align: right; font-size: 15px;">${formatDate(checkOut)}</td>
-  </tr>
-</table>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Si vous avez des questions, n'h&eacute;sitez pas &agrave; nous contacter.</p>`;
-
-  const html = renderEmailLayout({ hotelName, config }, body);
-
-  await sendEmail({
-    tenantId: data.tenantId ?? null,
-    to: guestEmail,
-    subject: guestSubject.cancellation(hotelName),
-    html,
-    hotelName,
-    replyTo: config?.email,
-  });
-}
-
-// ─── 3b. Annulation partielle : une ou plusieurs chambres, le reste est maintenu ─
-
-type PartialCancellationData = {
-  guestName: string;
-  guestEmail: string;
-  checkIn: Date;
-  checkOut: Date;
-  hotelName: string;
-  config?: TenantConfig;
-  tenantId: string;
-  cancelledRooms: { name: string; total: string }[];
-  keptRooms: { name: string; total: string }[];
-  /** Somme des chambres maintenues. */
-  newTotal: string;
-};
-
-export async function sendPartialCancellation(data: PartialCancellationData) {
-  const { guestName, guestEmail, checkIn, checkOut, hotelName, config, cancelledRooms, keptRooms, newTotal } = data;
-  const cell = "padding: 8px 0; font-size: 15px;";
-  const list = (rooms: { name: string; total: string }[]) =>
-    rooms
-      .map(
-        (r) => `<tr><td style="${cell}">${escapeHtml(r.name)}</td><td style="${cell} text-align: right;">${escapeHtml(r.total)} &euro;</td></tr>`,
-      )
-      .join("");
-  const many = cancelledRooms.length > 1;
-
-  const body = `
-<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">Une partie de votre r&eacute;servation est annul&eacute;e</h2>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;"><strong>${escapeHtml(hotelName)}</strong> a annul&eacute; ${many ? "des chambres" : "une chambre"} de votre r&eacute;servation du ${formatDate(checkIn)} au ${formatDate(checkOut)}. Le reste de votre s&eacute;jour est maintenu.</p>
-<p style="margin: 24px 0 4px 0; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: #b42318;">${many ? "Chambres annul&eacute;es" : "Chambre annul&eacute;e"}</p>
-<table style="width: 100%; border-collapse: collapse; border-bottom: 1px solid #e5e5e5;">${list(cancelledRooms)}</table>
-<p style="margin: 24px 0 4px 0; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: #666;">${keptRooms.length > 1 ? "Chambres maintenues" : "Chambre maintenue"}</p>
-<table style="width: 100%; border-collapse: collapse; border-bottom: 1px solid #e5e5e5;">${list(keptRooms)}</table>
-<table style="width: 100%; border-collapse: collapse; margin: 8px 0 24px 0;">
-  <tr>
-    <td style="padding: 10px 0; color: #666; font-weight: 600; font-size: 15px;">Nouveau total</td>
-    <td style="padding: 10px 0; text-align: right; font-size: 20px; font-weight: 700;">${escapeHtml(newTotal)} &euro;</td>
-  </tr>
-</table>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Si vous aviez d&eacute;j&agrave; pay&eacute; ${many ? "ces chambres" : "cette chambre"}, le remboursement est effectu&eacute; directement par l'&eacute;tablissement : n'h&eacute;sitez pas &agrave; le contacter pour toute question.</p>`;
-
-  await sendEmail({
-    tenantId: data.tenantId ?? null,
-    to: guestEmail,
-    subject: guestSubject.partial_cancellation(hotelName),
-    html: renderEmailLayout({ hotelName, config }, body),
-    hotelName,
-    replyTo: config?.email,
-  });
-}
-
-// ─── 3c. Remboursement (un email par remboursement, jamais depuis la démo) ────
-
-export async function sendRefundNotice(data: {
-  tenantId: string;
-  guestName: string;
-  guestEmail: string;
-  hotelName: string;
-  config?: TenantConfig;
-  checkIn: Date;
-  checkOut: Date;
-  /** En euros. */
-  amount: number;
-}) {
-  const { guestName, guestEmail, hotelName, config, checkIn, checkOut, amount } = data;
-  const body = `
-<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">Remboursement de ${euros(amount)} &euro;</h2>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;"><strong>${escapeHtml(hotelName)}</strong> vous rembourse <strong>${euros(amount)} &euro;</strong> pour votre r&eacute;servation du ${formatDate(checkIn)} au ${formatDate(checkOut)}.</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Le montant est rendu sur la carte utilis&eacute;e pour le paiement. Selon votre banque, il appara&icirc;t sur votre compte sous 5 &agrave; 10 jours ouvr&eacute;s.</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Pour toute question, r&eacute;pondez simplement &agrave; cet email.</p>`;
-
-  await sendEmail({
-    tenantId: data.tenantId,
-    to: guestEmail,
-    subject: guestSubject.refund(euros(amount), hotelName),
-    html: renderEmailLayout({ hotelName, config }, body),
-    hotelName,
-    replyTo: config?.email,
-  });
-}
-
 /** Alerte admin : un remboursement a échoué chez Stripe (rien n'est parti), à refaire depuis la fiche du Dossier. */
 export async function sendRefundFailedAlert(data: {
   tenantId: string;
@@ -914,159 +684,6 @@ export async function sendDisputeAlert(data: {
     subject: `Litige : ${amount} € contestés par ${guestName}${due ? ` — réponse avant le ${data.dueBy!.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", timeZone: "Europe/Paris" })}` : ""}`,
     html: renderEmailLayout({ hotelName, config }, body),
     hotelName: `DirectLoc`,
-  });
-}
-
-// ─── 4. Rappel avant l'arrivée (J-2 par défaut, réglable par l'hôte) ─────────
-
-/** « demain », « dans 7 jours ». */
-const inDays = (n: number) => (n <= 1 ? "demain" : `dans ${n} jours`);
-
-/** Séjour sans prix (rappel, remerciement) : une chambre = tableau historique ; plusieurs = une ligne par chambre. */
-function renderStayTable(d: DossierEmailData): string {
-  const cell = "padding: 10px 0; border-bottom: 1px solid #e5e5e5; font-size: 15px;";
-  const rooms =
-    d.rooms.length === 1
-      ? `<tr><td style="${cell} color: #666;">Chambre</td><td style="${cell} text-align: right; font-weight: 600;">${escapeHtml(d.rooms[0].roomName)}</td></tr>`
-      : d.rooms
-          .map(
-            (r, i) =>
-              `<tr><td style="${cell} color: #666;">${i === 0 ? "Chambres" : ""}</td><td style="${cell} text-align: right; font-weight: 600;">${escapeHtml(r.roomName)}${persons(r.guestCount)}</td></tr>`,
-          )
-          .join("");
-  return `
-<table style="width: 100%; border-collapse: collapse; margin: 24px 0;">
-  ${rooms}
-  <tr>
-    <td style="${cell} color: #666;">Arriv&eacute;e</td>
-    <td style="${cell} text-align: right;">${formatDate(d.checkIn)}</td>
-  </tr>
-  <tr>
-    <td style="${cell} color: #666;">D&eacute;part</td>
-    <td style="${cell} text-align: right;">${formatDate(d.checkOut)}</td>
-  </tr>
-  <tr>
-    <td style="padding: 10px 0; color: #666; font-size: 15px;">Dur&eacute;e</td>
-    <td style="padding: 10px 0; text-align: right; font-size: 15px;">${d.nights} nuit${d.nights > 1 ? "s" : ""}</td>
-  </tr>
-</table>`;
-}
-
-export async function sendCheckInReminder(data: DossierEmailData & { daysUntil: number }) {
-  const { guestName, guestEmail, hotelName, config, daysUntil } = data;
-
-  const addressBlock = config?.address
-    ? `<p style="font-size: 15px; color: #333; line-height: 1.6;"><strong>Adresse :</strong> ${escapeHtml(config.address)}</p>`
-    : "";
-
-  const body = `
-<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">Votre s&eacute;jour approche !</h2>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Nous vous rappelons votre r&eacute;servation &agrave; <strong>${escapeHtml(hotelName)}</strong> ${inDays(daysUntil)}.</p>
-${renderStayTable(data)}
-${renderCustomMessage(config?.reminderMessage, generalContext(data))}
-${renderRoomMessages(data)}
-${addressBlock}
-<p style="font-size: 15px; color: #333; line-height: 1.6;">&Agrave; tr&egrave;s bient&ocirc;t !</p>`;
-
-  const html = renderEmailLayout({ hotelName, config }, body);
-
-  await sendEmail({
-    tenantId: data.tenantId ?? null,
-    to: guestEmail,
-    subject: guestSubject.reminder(inDays(daysUntil), hotelName),
-    html,
-    hotelName,
-    replyTo: config?.email,
-  });
-}
-
-// ─── 5. Remerciement post-séjour ────────────────────────────────────────────
-
-/** Facture à joindre à un email : numéro (cité dans le corps) et PDF rendu depuis l'instantané. */
-export type InvoiceAttachment = { number: string; filename: string; bytes: Uint8Array };
-
-const invoiceAttachment = (inv: InvoiceAttachment) => ({
-  filename: inv.filename,
-  content: Buffer.from(inv.bytes),
-  contentType: "application/pdf",
-});
-
-export async function sendPostStayThankYou(data: DossierEmailData, invoice?: InvoiceAttachment) {
-  const { guestName, guestEmail, hotelName, config } = data;
-
-  const customMessage = renderCustomMessage(config?.postStayMessage, generalContext(data));
-
-  const reviewBlock = config?.reviewUrl
-    ? `<p style="text-align: center; margin: 24px 0;">
-        <a href="${escapeHtml(config.reviewUrl)}" style="display: inline-block; padding: 12px 28px; background-color: ${config.primaryColor ?? "#1c1917"}; color: #ffffff; text-decoration: none; font-size: 15px; font-weight: 600; letter-spacing: 0.02em;">
-          Laisser un avis
-        </a>
-      </p>`
-    : "";
-
-  const body = `
-<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">Merci pour votre s&eacute;jour !</h2>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Nous esp&eacute;rons que votre s&eacute;jour &agrave; <strong>${escapeHtml(hotelName)}</strong> a &eacute;t&eacute; agr&eacute;able.</p>
-${data.rooms.length > 1 ? `<p style="font-size: 15px; color: #333; line-height: 1.6;">Chambres : ${data.rooms.map((r) => escapeHtml(r.roomName)).join(", ")}.</p>` : ""}
-${invoice ? `<p style="font-size: 15px; color: #333; line-height: 1.6;">Vous trouverez votre facture n&deg;&nbsp;${escapeHtml(invoice.number)} en pi&egrave;ce jointe.</p>` : ""}
-${customMessage}
-${reviewBlock}
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Nous esp&eacute;rons avoir le plaisir de vous revoir bient&ocirc;t.</p>`;
-
-  const html = renderEmailLayout({ hotelName, config }, body);
-
-  await sendEmail({
-    tenantId: data.tenantId ?? null,
-    to: guestEmail,
-    subject: guestSubject.thank_you(hotelName),
-    html,
-    hotelName,
-    replyTo: config?.email,
-    ...(invoice ? { attachments: [invoiceAttachment(invoice)] } : {}),
-  });
-}
-
-/** « Renvoyer par email » depuis la fiche Dossier : la facture seule, en pièce jointe. */
-export async function sendInvoiceEmail(
-  data: { guestName: string; guestEmail: string; hotelName: string; config?: TenantConfig; tenantId: string },
-  invoice: InvoiceAttachment,
-) {
-  const { guestName, guestEmail, hotelName, config } = data;
-  const body = `
-<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">Votre facture</h2>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Vous trouverez en pi&egrave;ce jointe la facture n&deg;&nbsp;${escapeHtml(invoice.number)} de votre s&eacute;jour &agrave; <strong>${escapeHtml(hotelName)}</strong>.</p>`;
-  await sendEmail({
-    tenantId: data.tenantId,
-    to: guestEmail,
-    subject: guestSubject.invoice(invoice.number, hotelName),
-    html: renderEmailLayout({ hotelName, config }, body),
-    hotelName,
-    replyTo: config?.email,
-    attachments: [invoiceAttachment(invoice)],
-  });
-}
-
-/** Avoir émis (remboursement, litige perdu, correction de l'hôte) : le PDF de l'avoir en pièce jointe. */
-export async function sendCreditNoteEmail(
-  data: { guestName: string; guestEmail: string; hotelName: string; config?: TenantConfig; tenantId: string; invoiceNumber: string },
-  creditNote: InvoiceAttachment,
-) {
-  const { guestName, guestEmail, hotelName, config } = data;
-  const body = `
-<h2 style="margin: 0 0 16px 0; font-size: 24px; font-weight: 600; color: #1a1a1a;">Votre avoir</h2>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Bonjour ${escapeHtml(guestName)},</p>
-<p style="font-size: 15px; color: #333; line-height: 1.6;">Vous trouverez en pi&egrave;ce jointe l'avoir n&deg;&nbsp;${escapeHtml(creditNote.number)}, qui corrige la facture n&deg;&nbsp;${escapeHtml(data.invoiceNumber)} de votre s&eacute;jour &agrave; <strong>${escapeHtml(hotelName)}</strong>. Conservez-le avec votre facture.</p>`;
-  await sendEmail({
-    tenantId: data.tenantId,
-    to: guestEmail,
-    subject: guestSubject.credit_note(creditNote.number, hotelName),
-    html: renderEmailLayout({ hotelName, config }, body),
-    hotelName,
-    replyTo: config?.email,
-    attachments: [invoiceAttachment(creditNote)],
   });
 }
 

@@ -142,10 +142,10 @@ export async function emailCreditNote(tenantId: string, creditNote: InvoiceRow):
     if (!ctx) return false;
     await sendCreditNoteEmail(
       {
+        ...ctx.emailData,
         guestName: creditNote.snapshot.buyer.guestName,
+        guestFirstName: undefined,
         guestEmail: to,
-        hotelName: ctx.emailData.hotelName,
-        config: ctx.emailData.config,
         tenantId,
         invoiceNumber: creditNote.snapshot.creditsNumber ?? "",
       },

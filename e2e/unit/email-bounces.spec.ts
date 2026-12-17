@@ -188,8 +188,8 @@ test("renvoi de chaque email refusé (état actuel du Dossier), « traité », i
     expect(r.resend_cancellation).toMatchObject({ ok: true });
     const cancelMail = only("cancel");
     expect(mailSubject(cancelMail)).toMatch(/^Réservation annulée/);
-    expect(mailBody(cancelMail)).toContain("par l'&eacute;tablissement");
-    expect(mailBody(only("expired"))).toContain("finalis&eacute;");
+    expect(mailPlainText(cancelMail)).toContain("Motif : Annulée par l'établissement");
+    expect(mailPlainText(only("expired"))).toContain("Motif : Paiement non finalisé");
     expect(r.resend_partial).toMatchObject({ ok: true });
     expect(mailSubject(only("partial"))).toMatch(/^Annulation partielle/);
     expect(r.resend_refund).toMatchObject({ ok: true, email: mail("refund") });

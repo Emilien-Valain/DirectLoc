@@ -38,22 +38,29 @@ export type RoomEmailData = MessageContext & {
   extras?: EmailExtraLine[];
 };
 
-/** Ce qu'un email par Dossier affiche : le séjour commun + une entrée par chambre non annulée. */
-export type DossierEmailData = {
+/** Ce que tout email voyageur affiche autour de son contenu : en-tête, pied, Reply-To, salutation. */
+export type GuestEmailHost = {
   guestName: string;
+  /** Vide pour une saisie admin sans prénom : le nom complet sert alors. */
   guestFirstName?: string;
   guestEmail: string;
-  checkIn: Date;
-  checkOut: Date;
-  nights: number;
   hotelName: string;
   config?: TenantConfig;
   tenantId: string;
-  rooms: RoomEmailData[];
-  /** Somme des chambres listées. */
-  totalPrice: string;
   /** Domaine du site de l'hôte (`tenants.domain`) : lien du pied d'email ; absent = pas de lien. */
   siteDomain?: string | null;
   /** Email du compte de l'hôte : Reply-To quand `config.email` est vide ; jamais affiché. */
   hostAccountEmail?: string | null;
+};
+
+/** Ce qu'un email par Dossier affiche : le séjour commun + une entrée par chambre non annulée. */
+export type DossierEmailData = GuestEmailHost & {
+  checkIn: Date;
+  checkOut: Date;
+  nights: number;
+  rooms: RoomEmailData[];
+  /** Somme des chambres listées. */
+  totalPrice: string;
+  /** Le Dossier a été payé en ligne (« Total payé ») ; sinon « Total du séjour ». */
+  paidOnline?: boolean;
 };
