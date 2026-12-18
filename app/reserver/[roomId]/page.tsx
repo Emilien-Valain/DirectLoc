@@ -5,7 +5,8 @@ import PublicLayout from "@/components/public/PublicLayout";
 import BookingForm from "@/components/public/BookingForm";
 import { Breadcrumb } from "@/components/public/Site";
 import { requireTenant, type TenantConfig } from "@/lib/tenant-context";
-import { getRoomByIdPublic } from "@/lib/queries/public";
+import { cap, vocabulary } from "@/lib/vocabulary";
+import { getRoomByIdPublic, getRoomsPublic } from "@/lib/queries/public";
 import { getExtrasByTenant } from "@/lib/queries/extras";
 import { getFeesByTenant } from "@/lib/queries/fees";
 import { matchesRoom } from "@/lib/extras";
@@ -25,17 +26,19 @@ export default async function ReserverPage({
 }) {
   const { roomId } = await params;
   const tenant = await requireTenant();
-  const [room, extras, fees, demo] = await Promise.all([
+  const [room, extras, fees, demo, allRooms] = await Promise.all([
     getRoomByIdPublic(tenant.id, roomId),
     getExtrasByTenant(tenant.id, { activeOnly: true }),
     getFeesByTenant(tenant.id, { activeOnly: true }),
     isDemoTenant(tenant.id),
+    getRoomsPublic(tenant.id),
   ]);
 
   if (!room) {
     notFound();
   }
   const config = (tenant.config ?? {}) as TenantConfig;
+  const { unit } = vocabulary(config, allRooms.map((r) => r.name));
 
   return (
     <PublicLayout>
@@ -43,7 +46,7 @@ export default async function ReserverPage({
         <Breadcrumb
           items={[
             { href: "/", label: "Accueil" },
-            { href: "/chambres", label: "Chambres" },
+            { href: "/chambres", label: cap(unit.many) },
             { href: `/chambres/${room.slug}`, label: room.name },
             { label: "Réserver" },
           ]}

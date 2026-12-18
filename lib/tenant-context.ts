@@ -1,4 +1,5 @@
 import type { TouristTax } from "@/lib/tourist-tax";
+import type { PlaceWord, UnitWord } from "@/lib/vocabulary";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -83,6 +84,9 @@ export type TenantConfig = {
   /** Icône d'onglet du site (PNG carré 512 px, généré à l'envoi). */
   favicon?: { filename: string; url: string } | null;
   template?: TemplateName;
+  /** Vocabulaire du site et des emails (lib/vocabulary.ts) : lieu et unité. */
+  placeWord?: PlaceWord;
+  unitWord?: UnitWord;
   googleMapsUrl?: string;
   latitude?: number;
   longitude?: number;

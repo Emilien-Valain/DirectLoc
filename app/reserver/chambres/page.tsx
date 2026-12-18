@@ -14,6 +14,7 @@ import { nightsBetween, parisToday } from "@/lib/date-windows";
 import { isStayTooLong, MAX_PARTY } from "@/lib/validation";
 import { loadRoomCandidates } from "@/lib/room-combination-candidates";
 import { distributeGuests, ruleReasons, suggestCombination } from "@/lib/room-combination";
+import { vocabulary, type Unit } from "@/lib/vocabulary";
 import { noCombinationMessage } from "@/lib/dossier-messages";
 
 // Tunnel de réservation : rien à indexer.
@@ -44,6 +45,8 @@ export default async function ReserverChambresPage({ searchParams }: { searchPar
   const sp = await searchParams;
   const tenant = await requireTenant();
   const config = (tenant.config ?? {}) as TenantConfig;
+  const allRooms = await getRoomsPublic(tenant.id);
+  const { unit } = vocabulary(config, allRooms.map((r) => r.name));
 
   const adults = count(sp.adults, 1);
   const minors = sp.minors === undefined ? 0 : count(sp.minors, 0);
@@ -59,10 +62,10 @@ export default async function ReserverChambresPage({ searchParams }: { searchPar
 
   if (!datesOk || !partyOk) {
     return (
-      <Shell>
+      <Shell unit={unit}>
         <p className="s-alert is-bad" data-testid="dossier-invalid">
           {!datesOk
-            ? "Choisissez vos dates d'arrivée et de départ pour voir les chambres libres."
+            ? `Choisissez vos dates d'arrivée et de départ pour voir les ${unit.many} libres.`
             : `Indiquez le nombre de voyageurs : au moins un adulte, ${MAX_PARTY} personnes au plus.`}
         </p>
         <Link href="/#dates" className="s-btn">
@@ -74,9 +77,8 @@ export default async function ReserverChambresPage({ searchParams }: { searchPar
 
   const from = new Date(checkIn + "T00:00:00Z");
   const to = new Date(checkOut + "T00:00:00Z");
-  const [candidates, allRooms, extras, fees, demo] = await Promise.all([
+  const [candidates, extras, fees, demo] = await Promise.all([
     loadRoomCandidates(tenant.id, from, to),
-    getRoomsPublic(tenant.id),
     getExtrasByTenant(tenant.id, { activeOnly: true }),
     getFeesByTenant(tenant.id, { activeOnly: true }),
     isDemoTenant(tenant.id),
@@ -84,7 +86,7 @@ export default async function ReserverChambresPage({ searchParams }: { searchPar
   const usable = candidates.filter((c) => !c.excludedReason);
   const details = new Map(allRooms.map((r) => [r.id, r]));
 
-  // Chambres demandées encore libres (doublons et chambres inconnues ignorés), sinon la suggestion.
+  // Unités demandées encore libres (doublons et inconnues ignorées), sinon la suggestion.
   const asked = typeof sp.rooms === "string" ? [...new Set(sp.rooms.split(","))].slice(0, 30) : [];
   const kept = asked.flatMap((id) => usable.filter((c) => c.id === id));
   let initial = kept.length > 0 ? distributeGuests(kept, adults, minors) : [];
@@ -92,9 +94,9 @@ export default async function ReserverChambresPage({ searchParams }: { searchPar
     const suggestion = suggestCombination(candidates, adults, minors);
     if (!suggestion.ok) {
       return (
-        <Shell>
+        <Shell unit={unit}>
           <p className="s-alert is-bad" data-testid="dossier-none">
-            {noCombinationMessage(suggestion.reason, adults + minors, adults, suggestion.maxCapacity, ruleReasons(candidates))}
+            {noCombinationMessage(suggestion.reason, adults + minors, adults, suggestion.maxCapacity, ruleReasons(candidates), unit)}
           </p>
           <Link href="/#dates" className="s-btn">
             Changer de dates
@@ -108,7 +110,7 @@ export default async function ReserverChambresPage({ searchParams }: { searchPar
   const nights = nightsBetween(from, to);
 
   return (
-    <Shell>
+    <Shell unit={unit}>
       <DossierForm
         checkIn={checkIn}
         checkOut={checkOut}
@@ -140,6 +142,7 @@ export default async function ReserverChambresPage({ searchParams }: { searchPar
           terms: paymentTerms(tenant),
         }}
         demo={demo}
+        unit={unit}
         via={typeof sp.via === "string" ? sp.via.slice(0, 63) : ""}
         share={typeof sp.share === "string" ? sp.share.slice(0, 80) : ""}
       />
@@ -147,12 +150,12 @@ export default async function ReserverChambresPage({ searchParams }: { searchPar
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+function Shell({ unit, children }: { unit: Unit; children: React.ReactNode }) {
   return (
     <PublicLayout>
       <div className="s-page">
         <Breadcrumb items={[{ href: "/", label: "Accueil" }, { label: "Réserver" }]} />
-        <h1 className="s-h1">Réserver vos chambres</h1>
+        <h1 className="s-h1">Réserver vos {unit.many}</h1>
         {children}
       </div>
     </PublicLayout>

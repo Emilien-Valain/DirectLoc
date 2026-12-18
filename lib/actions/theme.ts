@@ -9,6 +9,7 @@ import { tenants } from "@/db/schema";
 import { safeParseFormData, type FormResult } from "@/lib/validation";
 import { TEMPLATE_NAMES } from "@/lib/tenant-context";
 import { mergeTenantConfig } from "@/lib/tenant-config";
+import { PLACE_WORDS, UNIT_WORDS } from "@/lib/vocabulary";
 
 const hexColor = z
   .string()
@@ -19,6 +20,8 @@ const themeSchema = z.object({
   template: z.enum(TEMPLATE_NAMES),
   primaryColor: hexColor,
   secondaryColor: hexColor,
+  placeWord: z.enum(PLACE_WORDS),
+  unitWord: z.enum(UNIT_WORDS),
 });
 
 export async function updateTheme(formData: FormData): Promise<FormResult> {
@@ -35,6 +38,8 @@ export async function updateTheme(formData: FormData): Promise<FormResult> {
         template: data.template,
         primaryColor: data.primaryColor,
         secondaryColor: data.secondaryColor,
+        placeWord: data.placeWord,
+        unitWord: data.unitWord,
       }),
     })
     .where(eq(tenants.id, tenantId));

@@ -14,6 +14,7 @@ import {
   type PublicRoom,
 } from "@/components/public/Site";
 import { formatEuros } from "@/lib/utils";
+import { cap, theUnit, type Vocabulary } from "@/lib/vocabulary";
 import Ticker from "@/components/public/templates/DefilantTicker";
 
 /**
@@ -34,10 +35,12 @@ export function DefilantHeader({
   name,
   config,
   showLocation,
+  vocab,
 }: {
   name: string;
   config: TenantConfig;
   showLocation: boolean;
+  vocab: Vocabulary;
 }) {
   return (
     <header className="s-header d-header">
@@ -50,11 +53,11 @@ export function DefilantHeader({
       </Link>
       <nav className="s-nav d-nav" aria-label="Navigation principale">
         <Link href="/chambres" className="s-nav-link">
-          Chambres
+          {cap(vocab.unit.many)}
         </Link>
         {hasStory(config) && (
           <Link href="/#la-maison" className="s-nav-link">
-            La maison
+            {cap(vocab.place.the)}
           </Link>
         )}
         {showLocation && (
@@ -66,7 +69,7 @@ export function DefilantHeader({
           Réserver
         </Link>
       </nav>
-      <SiteMenu showLocation={showLocation} />
+      <SiteMenu showLocation={showLocation} vocab={vocab} />
     </header>
   );
 }
@@ -88,13 +91,16 @@ export function DefilantHome({
   rooms,
   totalRooms,
   showLocation,
+  vocab,
 }: {
   tenant: Tenant;
   config: TenantConfig;
   rooms: PublicRoom[];
   totalRooms: number;
   showLocation: boolean;
+  vocab: Vocabulary;
 }) {
+  const { unit, place } = vocab;
   const town = townName(config);
   const pitch = config.heroSubtitle;
   const gallery = config.galleryPhotos ?? [];
@@ -111,7 +117,7 @@ export function DefilantHome({
       <section className="d-hero">
         {pitch && <p className="d-pitch">{pitch}</p>}
         <div className="d-search">
-          <Search title="Vos dates" submitLabel="C'est parti →" />
+          <Search title="Vos dates" submitLabel="C'est parti →" unit={unit} />
         </div>
       </section>
 
@@ -120,9 +126,9 @@ export function DefilantHome({
           <section id="chambres" className="d-rooms" aria-labelledby="d-rooms-title">
             <div className="d-label-row">
               <h2 id="d-rooms-title" className="d-label">
-                {totalRooms > 1 ? "Les chambres" : "La chambre"}
+                {cap(theUnit(unit, totalRooms))}
               </h2>
-              <span className="d-muted">{roomsInWords(totalRooms)}</span>
+              <span className="d-muted">{roomsInWords(totalRooms, unit)}</span>
             </div>
             {rooms.map((room, i) => {
               const main = sortedPhotos(room.photos)[0];
@@ -151,13 +157,13 @@ export function DefilantHome({
             })}
             {totalRooms > rooms.length && (
               <Link href="/chambres" className="d-pill-link">
-                Les {totalRooms} chambres →
+                Les {totalRooms} {unit.many} →
               </Link>
             )}
           </section>
         )}
 
-        <HomeStats config={config} />
+        <HomeStats config={config} place={place} />
 
         {gallery.length > 0 && (
           <section className="d-gallery" aria-labelledby="d-gallery-title">
@@ -180,7 +186,7 @@ export function DefilantHome({
             {hasStory(config) && (
               <section id="la-maison" className="d-story" aria-labelledby="d-story-title">
                 <h2 id="d-story-title" className="d-label">
-                  La maison
+                  {cap(place.the)}
                 </h2>
                 {config.storyTitle && <p className="d-story-title">{config.storyTitle}</p>}
                 {config.storyText && (

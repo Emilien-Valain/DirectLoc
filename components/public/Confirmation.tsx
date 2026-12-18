@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { TenantConfig } from "@/lib/tenant-context";
 import { formatEuros } from "@/lib/utils";
+import { cap, g, type Unit } from "@/lib/vocabulary";
 import PendingRefresh from "@/components/public/PendingRefresh";
 
 /** « À samedi » si l'arrivée est dans la semaine, sinon « À samedi 12 décembre ». */
@@ -27,13 +28,14 @@ export default function Confirmation({
   reference,
   config,
   share,
+  unit,
 }: {
   isPaid: boolean;
   guestName: string;
   /** Prénom seul : titre personnel du Carnet (« À samedi, Claire. »). */
   guestFirstName?: string;
   guestEmail: string;
-  /** Chambres de la réservation (une seule : affichage historique, ligne « Chambre »). */
+  /** Chambres de la réservation (une seule : affichage historique, ligne « Chambre » (ou le mot de l'hôte)). */
   rooms: { name: string | null; guests: number; total: string; extras: { label: string; total: number }[] }[];
   checkIn: Date;
   checkOut: Date;
@@ -41,6 +43,8 @@ export default function Confirmation({
   totalPrice: string;
   reference: string;
   config: TenantConfig;
+  /** Vocabulaire de l'hôte : « chambre », « logement »… */
+  unit: Unit;
   /** Partage de groupe : reste du groupe à loger ailleurs (Voisin revérifié, sinon téléphone de l'hôte). */
   share?: {
     guests: number;
@@ -52,14 +56,14 @@ export default function Confirmation({
   const lines = (r: (typeof rooms)[number], indent = "") =>
     r.extras.map((x): [string, string] => [indent + x.label, x.total === 0 ? "Offert" : formatEuros(x.total)]);
   const rows: [string, string][] = [
-    ...(single ? [["Chambre", rooms[0].name ?? "—"] as [string, string]] : []),
+    ...(single ? [[cap(unit.one), rooms[0].name ?? "—"] as [string, string]] : []),
     ["Arrivée", formatDate(checkIn) + (config.checkInTime ? `, ${config.checkInTime}` : "")],
     ["Départ", formatDate(checkOut) + (config.checkOutTime ? `, ${config.checkOutTime}` : "")],
     ["Durée", `${nights} nuit${nights > 1 ? "s" : ""}`],
     ...(single
       ? lines(rooms[0])
       : rooms.flatMap((r): [string, string][] => [
-          [`${r.name ?? "Chambre"} · ${r.guests} pers.`, formatEuros(r.total)],
+          [`${r.name ?? cap(unit.one)} · ${r.guests} pers.`, formatEuros(r.total)],
           ...lines(r, "— "),
         ])),
     ["Total", formatEuros(totalPrice)],
@@ -91,7 +95,7 @@ export default function Confirmation({
         )}
         {isPaid ? (
           <p className="s-prose">
-            {single ? "Votre séjour est réservé" : `Vos ${rooms.length} chambres sont réservées`}. La confirmation vient
+            {single ? "Votre séjour est réservé" : `Vos ${rooms.length} ${unit.many} sont ${g(unit, "réservés", "réservées")}`}. La confirmation vient
             d&apos;être envoyée à <strong>{guestEmail}</strong>.
           </p>
         ) : (

@@ -7,10 +7,12 @@ import SiteMenu from "@/components/public/SiteMenu";
 import RoomGallery from "@/components/public/RoomGallery";
 import RoomDates from "@/components/public/RoomDates";
 import { formatEuros } from "@/lib/utils";
+import { cap, type Vocabulary } from "@/lib/vocabulary";
 import {
   HomeLocation,
   RoomPrice,
   placeLine,
+  roomsInWords,
   sortedPhotos,
   type PublicRoom,
 } from "@/components/public/Site";
@@ -31,25 +33,25 @@ const num = (i: number) => String(i + 1).padStart(2, "0");
 
 export function CarnetHeader({
   name,
-  roomsLabel = "Chambres",
   config,
   showLocation,
+  vocab,
 }: {
   name: string;
-  roomsLabel?: string;
   config: TenantConfig;
   showLocation: boolean;
+  vocab: Vocabulary;
 }) {
   return (
     <header className="s-header c-header">
-      <SiteMenu roomsLabel={roomsLabel} showLocation={showLocation} showStory={hasStory(config)} />
+      <SiteMenu vocab={vocab} showLocation={showLocation} showStory={hasStory(config)} />
       <nav className="c-nav" aria-label="Navigation principale">
         <Link href="/chambres" className="c-nav-link">
-          {roomsLabel}
+          {cap(vocab.unit.many)}
         </Link>
         {hasStory(config) && (
           <Link href="/#la-maison" className="c-nav-link">
-            La maison
+            {cap(vocab.place.the)}
           </Link>
         )}
         {showLocation && (
@@ -71,12 +73,6 @@ export function CarnetHeader({
     </header>
   );
 }
-
-const SMALL = "zéro une deux trois quatre cinq six sept huit neuf dix onze douze".split(" ");
-const count = (n: number) => {
-  const word = n <= 12 ? SMALL[n] : String(n);
-  return `${word[0].toUpperCase()}${word.slice(1)} chambre${n > 1 ? "s" : ""}`;
-};
 
 /** Petits mots devant lesquels on coupe le titre (« Une bergerie / dans le bocage »). */
 const CUT = /^(dans|à|au|aux|en|sur|sous|près|entre|face|chez|de|du|des|au-dessus|par|pour|avec|et)$/i;
@@ -136,13 +132,16 @@ export function CarnetHome({
   rooms,
   totalRooms,
   showLocation,
+  vocab,
 }: {
   tenant: Tenant;
   config: TenantConfig;
   rooms: PublicRoom[];
   totalRooms: number;
   showLocation: boolean;
+  vocab: Vocabulary;
 }) {
+  const { unit, place: placeVocab } = vocab;
   const copy = stayCopy(tenant, rooms);
   const [line1, line2] = splitTitle(config.heroTitle ?? tenant.name);
   const place = copy.alma ? "Saint-Laurent-sur-Sèvre · Vendée" : config.heroEyebrow ?? placeLine(config);
@@ -186,7 +185,7 @@ export function CarnetHome({
           )}
         </div>
         <aside className="c-book">
-          <Search alma={copy.alma} title="Réserver un séjour" submitLabel={copy.alma ? "Voir les tarifs pour mes dates" : "Vérifier les dates"} />
+          <Search alma={copy.alma} unit={unit} title="Réserver un séjour" submitLabel={copy.alma ? "Voir les tarifs pour mes dates" : "Vérifier les dates"} />
           {copy.alma && totalRooms > 0 && (
             <Link href="/chambres#couchages" className="alma-compare" data-cta="compare_beds" data-placement="home">
               En famille ? Comparer les couchages →
@@ -226,7 +225,7 @@ export function CarnetHome({
             <h2 id="c-rooms-title" className="s-h2">
               {copy.alma ? "Studios et appartements à 15 min du Puy du Fou" : copy.heading}
             </h2>
-            <p className="c-label">{copy.kind === "Chambres" ? count(totalRooms) : `${totalRooms} logement${totalRooms > 1 ? "s" : ""}`}</p>
+            <p className="c-label">{roomsInWords(totalRooms, unit)}</p>
           </div>
           <div className="c-room-grid" data-count={Math.min(rooms.length, 4)}>
             {rooms.map((room, i) => {
@@ -258,7 +257,7 @@ export function CarnetHome({
           </div>
           {totalRooms > rooms.length && (
             <Link href="/chambres" className="c-more">
-              Voir les {totalRooms} {copy.alma ? "logements" : copy.kind.toLowerCase()}
+              Voir les {totalRooms} {unit.many}
             </Link>
           )}
         </section>
@@ -268,7 +267,7 @@ export function CarnetHome({
         <section className="c-wrap c-report" aria-labelledby="c-report-title">
           <div className="c-head">
             <h2 id="c-report-title" className="s-h2">
-              La maison <em>en images</em>
+              {cap(placeVocab.the)} <em>en images</em>
             </h2>
           </div>
           <div className="c-report-grid" data-testid="home-gallery" data-count={gallery.length}>
@@ -289,7 +288,7 @@ export function CarnetHome({
           {story && (
             <section id="la-maison" className="c-story" aria-labelledby="c-story-title">
               <h2 id="c-story-title" className="c-label">
-                La maison
+                {cap(placeVocab.the)}
               </h2>
               {config.storyTitle && <p className="c-story-title">{config.storyTitle}</p>}
               {config.storyText && <p className="c-story-text">{config.storyText}</p>}
@@ -359,7 +358,7 @@ type OtherRoom = PublicRoom & { index: number };
 
 /** Page chambre en « article » : rubrique, grand numéro, titre, photos, récit à lettrine, encart Réserver. */
 export function CarnetRoom({
-  roomsLabel = "Les chambres",
+  roomsLabel,
   alma = false,
   room,
   index,
@@ -370,7 +369,7 @@ export function CarnetRoom({
   others,
   today,
 }: {
-  roomsLabel?: string;
+  roomsLabel: string;
   alma?: boolean;
   room: PublicRoom;
   index: number;

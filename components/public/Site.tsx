@@ -7,6 +7,7 @@ import LocationMap from "@/components/public/LocationMap";
 import { formatEuros } from "@/lib/utils";
 import { sortedPhotos } from "@/components/public/photos";
 import { placeLine, postcodeOf, townName } from "@/lib/place";
+import { cap, unitWord, type Place, type Unit, type Vocabulary } from "@/lib/vocabulary";
 
 export { placeLine, townName };
 
@@ -51,11 +52,11 @@ export function minRoomPrice(rooms: PublicRoom[]) {
   return rooms.length ? Math.min(...rooms.map((r) => Math.min(r.minPrice, parseFloat(r.pricePerNight)))) : null;
 }
 
-/** « Trois chambres » : nombre en lettres jusqu'à douze, avec majuscule. */
+/** « Trois chambres » : nombre en lettres jusqu'à douze, avec majuscule ; « une » devient « un » au masculin. */
 const SMALL_NUMBERS = "zéro une deux trois quatre cinq six sept huit neuf dix onze douze".split(" ");
-export function roomsInWords(n: number) {
-  const word = n <= 12 ? SMALL_NUMBERS[n] : String(n);
-  return `${word[0].toUpperCase()}${word.slice(1)} chambre${n > 1 ? "s" : ""}`;
+export function roomsInWords(n: number, u: Unit) {
+  const word = n <= 12 ? (n === 1 && !u.fem ? "un" : SMALL_NUMBERS[n]) : String(n);
+  return `${word[0].toUpperCase()}${word.slice(1)} ${unitWord(u, n)}`;
 }
 
 export function RoomItem({ room, index }: { room: PublicRoom; index: number }) {
@@ -81,12 +82,15 @@ export function HomeHero({
   config,
   rooms,
   totalRooms,
+  vocab,
 }: {
   tenant: Tenant;
   config: TenantConfig;
   rooms: PublicRoom[];
   totalRooms: number;
+  vocab: Vocabulary;
 }) {
+  const { unit } = vocab;
   const place = config.heroEyebrow ?? placeLine(config);
   const photo = config.heroPhoto?.url;
 
@@ -106,12 +110,12 @@ export function HomeHero({
         </div>
       )}
 
-      <Search />
+      <Search unit={unit} />
 
       {rooms.length > 0 && (
         <div className="s-hero-rooms" id="chambres">
           <h2 className="s-h3">
-            {totalRooms > 1 ? `Nos ${totalRooms} chambres` : "Notre chambre"}
+            {totalRooms > 1 ? `Nos ${totalRooms} ${unit.many}` : `Notre ${unit.one}`}
           </h2>
           <div className="s-room-list">
             {rooms.map((r, i) => (
@@ -120,7 +124,7 @@ export function HomeHero({
           </div>
           {totalRooms > rooms.length && (
             <Link href="/chambres" className="s-link">
-              Voir toutes les chambres
+              Voir {unit.fem ? "toutes les" : "tous les"} {unit.many}
             </Link>
           )}
         </div>
@@ -143,12 +147,12 @@ export function HomeStory({ config }: { config: TenantConfig }) {
   );
 }
 
-export function HomeStats({ config }: { config: TenantConfig }) {
+export function HomeStats({ config, place }: { config: TenantConfig; place: Place }) {
   const stats = config.storyStats ?? [];
   if (stats.length === 0) return null;
   return (
     <section id="chiffres-cles" className="s-section s-stats">
-      <h2 className="s-h2">{config.keyStatsTitle ?? "La maison en bref"}</h2>
+      <h2 className="s-h2">{config.keyStatsTitle ?? `${cap(place.the)} en bref`}</h2>
       <dl className="s-stat-list">
         {stats.map((s, i) => (
           <div key={`${s.label}-${i}`} className="s-stat">
@@ -162,11 +166,11 @@ export function HomeStats({ config }: { config: TenantConfig }) {
   );
 }
 
-export function HomeGallery({ config }: { config: TenantConfig }) {
+export function HomeGallery({ config, place }: { config: TenantConfig; place: Place }) {
   const photos = config.galleryPhotos ?? [];
   if (photos.length === 0) return null;
   return (
-    <section className="s-section s-gallery" aria-label="Photos de la maison">
+    <section className="s-section s-gallery" aria-label={`Photos ${place.of}`}>
       <div className="s-gallery-grid" data-testid="home-gallery" data-count={photos.length}>
         {photos.map((p) => (
           <figure key={p.id} className="s-gallery-item">

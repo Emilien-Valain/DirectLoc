@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Icon } from "@/components/admin/icons";
 import {
   AdminInput,
+  AdminSelect,
   Field,
   SettingsSection,
   StatusBanner,
@@ -26,6 +27,7 @@ import FeesSection from "@/components/admin/FeesSection";
 import TouristTaxSection from "@/components/admin/TouristTaxSection";
 import type { CatalogFee } from "@/lib/queries/fees";
 import type { TenantConfig, TemplateName } from "@/lib/tenant-context";
+import { PLACES, UNITS, PLACE_WORDS, UNIT_WORDS, cap, thisUnit, placeWordOf, unitWordOf, type PlaceWord, type UnitWord } from "@/lib/vocabulary";
 import InvoicingSettingsSection, { type InvoicingSettingsProps } from "@/components/admin/InvoicingSettingsSection";
 import LegalDocumentsSection, { type LegalDocumentsProps } from "@/components/admin/LegalDocumentsSection";
 
@@ -90,7 +92,9 @@ export default function SettingsPageClient({
   demo,
   legal,
   invoicing,
+  variableExamples,
 }: {
+  variableExamples: Record<string, string>;
   tenant: { id: string; name: string; slug: string; domain: string | null };
   config: TenantConfig;
   baseUrl: string;
@@ -175,7 +179,7 @@ export default function SettingsPageClient({
               Voir mon site <span className="sr-only">(nouvel onglet)</span>
               <span aria-hidden="true">↗</span>
             </a>
-            <ThemeTab config={config} />
+            <ThemeTab config={config} roomNames={rooms.map((r) => r.name)} />
             <FaviconSection initial={config.favicon} siteName={tenant.name} demo={demo} />
             <ContentSection config={config} demo={demo} />
           </>
@@ -187,6 +191,7 @@ export default function SettingsPageClient({
             reminderDaysBefore={config.reminderDaysBefore}
             reminderMessage={config.reminderMessage}
             reviewUrl={config.reviewUrl}
+            variableExamples={variableExamples}
           />
         )}
         {tab === "emails" && <RoomEmailsSection rooms={rooms} />}
@@ -411,7 +416,9 @@ const TEMPLATES: {
   },
 ];
 
-function ThemeTab({ config }: { config: TenantConfig }) {
+function ThemeTab({ config, roomNames }: { config: TenantConfig; roomNames: string[] }) {
+  const [placeWord, setPlaceWord] = useState<PlaceWord>(placeWordOf(config));
+  const [unitWord, setUnitWord] = useState<UnitWord>(unitWordOf(config, roomNames));
   const [template, setTemplate] = useState<TemplateName>(
     config.template ?? "classic",
   );
@@ -507,6 +514,33 @@ function ThemeTab({ config }: { config: TenantConfig }) {
             );
           })}
         </div>
+      </SettingsSection>
+
+      <SettingsSection
+        title="Vocabulaire"
+        desc="Les mots qui décrivent votre hébergement, sur votre site et dans les emails envoyés aux voyageurs."
+      >
+        <div className="grid grid-cols-2 gap-3.5">
+          <Field label="Votre lieu">
+            <AdminSelect name="placeWord" value={placeWord} onChange={(e) => setPlaceWord(e.target.value as PlaceWord)}>
+              {PLACE_WORDS.map((w) => <option key={w} value={w}>{PLACES[w].label}</option>)}
+            </AdminSelect>
+          </Field>
+          <Field label="Ce que réservent vos voyageurs">
+            <AdminSelect name="unitWord" value={unitWord} onChange={(e) => setUnitWord(e.target.value as UnitWord)}>
+              {UNIT_WORDS.map((w) => <option key={w} value={w}>{UNITS[w].label}</option>)}
+            </AdminSelect>
+          </Field>
+        </div>
+        <p
+          data-testid="vocabulary-preview"
+          className="mt-3 text-[12.5px]"
+          style={{ padding: "10px 12px", background: "var(--admin-surface-2)", borderRadius: 8, color: "var(--admin-text-muted)" }}
+        >
+          Sur votre site : « <b style={{ color: "var(--admin-text)" }}>Nos {UNITS[unitWord].many}</b> »,
+          « <b style={{ color: "var(--admin-text)" }}>{cap(PLACES[placeWord].the)} en images</b> »,
+          « <b style={{ color: "var(--admin-text)" }}>Réserver {thisUnit(UNITS[unitWord])}</b> ».
+        </p>
       </SettingsSection>
 
       <SettingsSection

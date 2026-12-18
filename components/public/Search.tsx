@@ -8,6 +8,7 @@ import { formatEuros } from "@/lib/utils";
 import { trackAvailability } from "@/components/Analytics";
 import { almaBeds, unitName } from "@/lib/stay-copy";
 import DateField from "@/components/public/DateField";
+import { cap, g, units, type Unit } from "@/lib/vocabulary";
 import { noCombinationMessage, partyLabel } from "@/lib/dossier-messages";
 
 type Room = {
@@ -71,9 +72,9 @@ export default function Search({
   alma = false,
   title = "Vos dates",
   submitLabel = "Voir les disponibilités",
-}: { alma?: boolean; title?: string; submitLabel?: string } = {}) {
+  unit,
+}: { alma?: boolean; title?: string; submitLabel?: string; unit: Unit }) {
   const today = parisToday();
-  const unit = alma ? "logement" : "chambre";
   // Recherche pré-remplie par l'URL (Renvoi d'un Voisin) ; `via` suit jusqu'à la réservation, sans cookie.
   const sp = useSearchParams();
   const pre = (() => {
@@ -291,9 +292,9 @@ export default function Search({
         {showResults && rooms.length === 0 && !(group?.ok) && (
           <p className="s-note is-bad" data-testid="search-no-room">
             {group && !group.ok
-              ? noCombinationMessage(group.reason, guests, adults, group.maxCapacity, group.rules)
+              ? noCombinationMessage(group.reason, guests, adults, group.maxCapacity, group.rules, unit)
               : guests > 1
-                ? `Aucune chambre libre pour ${guests} personnes à ces dates. Essayez d'autres dates.`
+                ? `${cap(g(unit, "aucun", "aucune"))} ${unit.one} libre pour ${guests} personnes à ces dates. Essayez d'autres dates.`
                 : "Complet pour ces dates. Essayez d'autres dates."}
           </p>
         )}
@@ -376,7 +377,7 @@ export default function Search({
         {showResults && rooms.length === 0 && group?.ok && (
           <div className="s-search-group" data-testid="search-group">
             <p className="s-note is-good">
-              {group.rooms.length} {unit}s pour {guests} personnes, {nights} nuit{nights > 1 ? "s" : ""}
+              {group.rooms.length} {unit.many} pour {guests} personnes, {nights} nuit{nights > 1 ? "s" : ""}
             </p>
             <ul className="s-search-rooms">
               {group.rooms.map((r) => (
@@ -390,23 +391,21 @@ export default function Search({
             </ul>
             <p className="s-hint">
               {formatEuros(group.stayTotal)} le séjour, frais et taxe de séjour inclus, hors options.
-              Vous pourrez changer de {unit}s et la répartition à l&apos;étape suivante.
+              Vous pourrez changer de {unit.many} et la répartition à l&apos;étape suivante.
             </p>
             <Link
               data-cta="start_booking" data-placement="group_result"
               href={groupHref(checkIn, checkOut, adults, minors, group.rooms.map((r) => r.id), via, share)}
               className="s-btn s-btn-block"
             >
-              Réserver ces {group.rooms.length} {unit}s
+              Réserver ces {group.rooms.length} {unit.many}
             </Link>
           </div>
         )}
         {showResults && rooms.length > 0 && (
           <>
             <p className="s-note is-good">
-              {rooms.length === 1
-                ? `1 ${unit} libre`
-                : `${rooms.length} ${unit}s libres`}{" "}
+              {units(unit, rooms.length)} {rooms.length > 1 ? "libres" : "libre"}{" "}
               pour {nights} nuit{nights > 1 ? "s" : ""}
               {guests > 1 && `, ${guests} personnes`}
             </p>
@@ -417,7 +416,7 @@ export default function Search({
                 data-testid="search-several-rooms"
                 data-cta="start_booking" data-placement="several_units"
               >
-                {alma ? "Répartir le groupe entre plusieurs logements" : "Plutôt plusieurs chambres ?"}
+                {alma ? "Répartir le groupe entre plusieurs logements" : `Plutôt plusieurs ${unit.many} ?`}
               </Link>
             )}
             <ul className="s-search-rooms">

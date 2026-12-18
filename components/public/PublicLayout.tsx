@@ -1,4 +1,5 @@
-import { stayCopy } from "@/lib/stay-copy";
+import { cap, vocabulary, type Vocabulary } from "@/lib/vocabulary";
+import { getRoomsPublic } from "@/lib/queries/public";
 import Link from "next/link";
 import { requireTenant } from "@/lib/tenant-context";
 import type { Tenant, TenantConfig } from "@/lib/tenant-context";
@@ -55,8 +56,9 @@ export default async function PublicLayout({
 }) {
   const tenant = await requireTenant();
   const config = (tenant.config ?? {}) as TenantConfig;
+  const vocab = vocabulary(config, (await getRoomsPublic(tenant.id)).map((r) => r.name));
   return (
-    <SiteShell tenant={tenant} config={config} demo={isDemoSlug(tenant.slug)}>
+    <SiteShell tenant={tenant} config={config} vocab={vocab} demo={isDemoSlug(tenant.slug)}>
       {children}
     </SiteShell>
   );
@@ -65,11 +67,13 @@ export default async function PublicLayout({
 function SiteShell({
   tenant,
   config,
+  vocab,
   demo,
   children,
 }: {
   tenant: Tenant;
   config: TenantConfig;
+  vocab: Vocabulary;
   demo: boolean;
   children: React.ReactNode;
 }) {
@@ -89,13 +93,13 @@ function SiteShell({
         </p>
       )}
       {world.tpl === "carnet" ? (
-        <CarnetHeader roomsLabel={stayCopy(tenant, []).alma ? "Logements" : "Chambres"} name={tenant.name} config={config} showLocation={showLocation} />
+        <CarnetHeader name={tenant.name} config={config} showLocation={showLocation} vocab={vocab} />
       ) : world.tpl === "guide" ? (
-        <GuideHeader name={tenant.name} config={config} showLocation={showLocation} />
+        <GuideHeader name={tenant.name} config={config} showLocation={showLocation} vocab={vocab} />
       ) : world.tpl === "defilant" ? (
-        <DefilantHeader name={tenant.name} config={config} showLocation={showLocation} />
+        <DefilantHeader name={tenant.name} config={config} showLocation={showLocation} vocab={vocab} />
       ) : world.tpl === "postale" ? (
-        <PostaleHeader name={tenant.name} config={config} showLocation={showLocation} />
+        <PostaleHeader name={tenant.name} config={config} showLocation={showLocation} vocab={vocab} />
       ) : (
         <header className="s-header">
           <Link href="/" className="s-brand">
@@ -111,7 +115,7 @@ function SiteShell({
           </Link>
           <nav className="s-nav" aria-label="Navigation principale">
             <Link href="/chambres" className="s-nav-link">
-              Chambres
+              {cap(vocab.unit.many)}
             </Link>
             {showLocation && (
               <Link href="/#nous-trouver" className="s-nav-link">
@@ -122,7 +126,7 @@ function SiteShell({
               Réserver
             </Link>
           </nav>
-          <SiteMenu showLocation={showLocation} />
+          <SiteMenu showLocation={showLocation} vocab={vocab} />
         </header>
       )}
 

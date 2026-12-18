@@ -1,9 +1,10 @@
 import { almaBeds, unitName } from "@/lib/stay-copy";
 import Search from "./Search";
+import type { Unit as Word } from "@/lib/vocabulary";
 
 type Unit = { slug: string; name: string; description: string | null; capacity: number };
 
-export default function AlmaGuide({ rooms }: { rooms: Unit[] }) {
+export default function AlmaGuide({ rooms, unit }: { rooms: Unit[]; unit: Word }) {
   const choices = [
     { kind: "twin", min: 2, label: "Deux lits séparés", hint: "L’un des lits simples est en mezzanine." },
     { kind: "one", min: 4, label: "À quatre, avec une chambre fermée", hint: "Le canapé BZ du salon accueille deux personnes." },
@@ -43,7 +44,7 @@ export default function AlmaGuide({ rooms }: { rooms: Unit[] }) {
         </p>
       </div>
       <div className="c-book">
-        <Search alma title="Votre séjour en direct" submitLabel="Voir les tarifs pour mes dates" />
+        <Search alma unit={unit} title="Votre séjour en direct" submitLabel="Voir les tarifs pour mes dates" />
       </div>
     </section>
   );

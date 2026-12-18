@@ -8,13 +8,14 @@
 export const EMAIL_VARIABLES = [
   ["client", "prénom et nom du client"],
   ["prenom", "prénom du client (sinon son nom)"],
-  ["chambre", "nom de la chambre"],
+  ["chambre", "nom du logement réservé"],
+  ["logement", "nom du logement réservé (comme {chambre})"],
   ["arrivee", "date d'arrivée"],
   ["depart", "date de départ"],
   ["nuits", "nombre de nuits"],
   ["voyageurs", "nombre de personnes"],
-  ["capacite", "capacité de la chambre"],
-  ["lits", "nombre de lits de la chambre"],
+  ["capacite", "capacité du logement"],
+  ["lits", "nombre de lits du logement"],
   ["etablissement", "nom de votre établissement"],
 ] as const;
 
@@ -46,6 +47,7 @@ export function emailVariables(c: EmailTemplateContext): Record<EmailVariable, s
     client: c.guestName,
     prenom: c.guestFirstName?.trim() || c.guestName,
     chambre: c.roomName,
+    logement: c.roomName,
     arrivee: longDate(c.checkIn),
     depart: longDate(c.checkOut),
     nuits: String(c.nights),

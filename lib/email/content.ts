@@ -7,6 +7,7 @@ import { escapeHtml as e } from "@/lib/email/html";
 import { arrivalDay, dayMonth, euros, fullDate, inDays, plural, stayRange } from "@/lib/email/format";
 import { hostParagraphs } from "@/lib/email/messages";
 import type { DossierEmailData, GuestEmailHost } from "@/lib/email/types";
+import { cap, g, thisUnit, unitWord, vocabulary, type Unit } from "@/lib/vocabulary";
 
 export type RecapItem =
   | { kind: "row"; label: string; value: string; sub?: string | null }
@@ -36,6 +37,10 @@ const strong = (html: string) => `<strong style="font-weight:700;">${html}</stro
 const firstName = (d: GuestEmailHost) => d.guestFirstName?.trim() || d.guestName;
 
 const config = (d: GuestEmailHost): TenantConfig => d.config ?? {};
+
+/** Vocabulaire choisi par l'hôte (« la résidence », « logements »…). */
+const vocab = (d: GuestEmailHost, roomNames: string[] = []) => vocabulary(config(d), roomNames);
+const unitOf = (d: DossierEmailData): Unit => vocab(d, d.rooms.map((r) => r.roomName)).unit;
 
 /** « Arrivée / Départ / Durée », heures de l'hôte en sous-ligne quand il les a saisies. */
 function stayRows(d: DossierEmailData, prefix = ""): RecapItem[] {
@@ -87,7 +92,7 @@ function accessPairs(c: TenantConfig) {
 
 function messageBlock(d: DossierEmailData, general: string | null | undefined, withRooms: boolean): Block[] {
   const paragraphsHtml = hostParagraphs(general, d, withRooms);
-  return paragraphsHtml.length ? [{ type: "message", title: "Un mot de la maison", paragraphsHtml, sign: d.hotelName }] : [];
+  return paragraphsHtml.length ? [{ type: "message", title: `Un mot ${vocab(d).place.of}`, paragraphsHtml, sign: d.hotelName }] : [];
 }
 
 function accessBlock(d: DossierEmailData): Block[] {
@@ -110,7 +115,7 @@ const pricedRecap = (d: DossierEmailData, label: string): Block => ({
   items: [...stayRows(d), ...roomItems(d, true), { kind: "total", label, value: euros(d.totalPrice) }],
 });
 
-const stayPreheader = (d: DossierEmailData) => `Séjour ${stayRange(d.checkIn, d.checkOut)} · ${plural(d.rooms.length, "chambre")} · ${euros(d.totalPrice)}`;
+const stayPreheader = (d: DossierEmailData) => `Séjour ${stayRange(d.checkIn, d.checkOut)} · ${d.rooms.length} ${unitWord(unitOf(d), d.rooms.length)} · ${euros(d.totalPrice)}`;
 
 const arrivalStamp = (d: { checkIn: Date }) => ({ label: "Arrivée", value: dayMonth(d.checkIn) });
 
@@ -255,8 +260,10 @@ export type PartialCancellationInput = GuestEmailHost & {
 export function partialCancellationContent(d: PartialCancellationInput): EmailContent {
   const many = d.cancelledRooms.length > 1;
   const range = stayRange(d.checkIn, d.checkOut);
+  const u = vocab(d, [...d.cancelledRooms, ...d.keptRooms].map((r) => r.name)).unit;
+  const cancelled = (n: number) => `${cap(unitWord(u, n))} ${g(u, "annulé", "annulée")}${n > 1 ? "s" : ""}`;
   return {
-    preheader: `${many ? "Des chambres annulées" : "Une chambre annulée"}, le reste de votre séjour ${range} est maintenu.`,
+    preheader: `${many ? `Des ${u.many} ${g(u, "annulés", "annulées")}` : `${cap(g(u, "un", "une"))} ${u.one} ${g(u, "annulé", "annulée")}`}, le reste de votre séjour ${range} est maintenu.`,
     stamp: null,
     blocks: [
       {
@@ -264,18 +271,18 @@ export function partialCancellationContent(d: PartialCancellationInput): EmailCo
         eyebrow: "Annulation partielle",
         text: "Une partie de votre réservation est annulée.",
         two: null,
-        leadHtml: `${strong(e(d.hotelName))} a annulé ${many ? "des chambres" : "une chambre"} de votre réservation ${e(range)}. Le reste de votre séjour est maintenu.`,
+        leadHtml: `${strong(e(d.hotelName))} a annulé ${many ? `des ${u.many}` : `${g(u, "un", "une")} ${u.one}`} de votre réservation ${e(range)}. Le reste de votre séjour est maintenu.`,
         negative: true,
       },
-      { type: "recap", title: many ? "Chambres annulées" : "Chambre annulée", items: namedRooms(d.cancelledRooms) },
+      { type: "recap", title: cancelled(d.cancelledRooms.length), items: namedRooms(d.cancelledRooms) },
       {
         type: "recap",
-        title: d.keptRooms.length > 1 ? "Chambres maintenues" : "Chambre maintenue",
+        title: `${cap(unitWord(u, d.keptRooms.length))} ${g(u, "maintenu", "maintenue")}${d.keptRooms.length > 1 ? "s" : ""}`,
         items: [...namedRooms(d.keptRooms), { kind: "total", label: "Nouveau total", value: euros(d.newTotal) }],
       },
       {
         type: "text",
-        html: `Si vous aviez déjà payé ${many ? "ces chambres" : "cette chambre"}, le remboursement est effectué directement par l'établissement.`,
+        html: `Si vous aviez déjà payé ${many ? `ces ${u.many}` : thisUnit(u)}, le remboursement est effectué directement par l'établissement.`,
       },
       replyBlock(d),
     ],
@@ -347,7 +354,7 @@ export function thankYouContent(d: ThankYouInput): EmailContent {
   const first = firstName(d);
   const pairs = [
     { label: "Séjour", valueHtml: e(stayRange(d.checkIn, d.checkOut)) },
-    { label: d.rooms.length > 1 ? "Chambres" : "Chambre", valueHtml: d.rooms.map((r) => e(r.roomName)).join(", ") },
+    { label: cap(unitWord(unitOf(d), d.rooms.length)), valueHtml: d.rooms.map((r) => e(r.roomName)).join(", ") },
     ...(d.invoiceNumber ? [{ label: "Facture", valueHtml: `n°&nbsp;${e(d.invoiceNumber)}, en pièce jointe (PDF)` }] : []),
   ];
   return {

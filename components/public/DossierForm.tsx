@@ -19,6 +19,7 @@ import {
 import { stayCharges } from "@/lib/stay-charges";
 import type { TouristTax } from "@/lib/tourist-tax";
 import { distributeGuests, validateCombination, type CombinationError } from "@/lib/room-combination";
+import { cap, g, thisUnit, type Unit } from "@/lib/vocabulary";
 import { combinationErrorMessage, partyLabel, plural } from "@/lib/dossier-messages";
 import type { CatalogExtra } from "@/lib/queries/extras";
 import type { CatalogFee } from "@/lib/queries/fees";
@@ -75,6 +76,7 @@ export default function DossierForm({
   demo = false,
   via = "",
   share = "",
+  unit,
 }: {
   checkIn: string;
   checkOut: string;
@@ -96,6 +98,8 @@ export default function DossierForm({
   via?: string;
   /** Partage de groupe (`slug:adultes:mineurs`) ; le serveur le revalide. */
   share?: string;
+  /** Vocabulaire de l'hôte : « chambre », « logement »… */
+  unit: Unit;
 }) {
   const [state, action, submitting] = useActionState<DossierBookingState, FormData>(createDossierPublic, null);
   const v = state?.values ?? {};
@@ -110,13 +114,13 @@ export default function DossierForm({
   const [seen, setSeen] = useState(state);
   if (state !== seen) {
     setSeen(state);
-    if (state?.gone) setGone((g) => [...new Set([...g, ...state.gone!])]);
+    if (state?.gone) setGone((prev) => [...new Set([...prev, ...state.gone!])]);
     if (state?.suggestion) setSelection(state.suggestion);
   }
 
   const free = rooms.filter((r) => !gone.includes(r.id));
   const byId = new Map(rooms.map((r) => [r.id, r]));
-  const nameOf = (id: string) => byId.get(id)?.name ?? "Une chambre";
+  const nameOf = (id: string) => byId.get(id)?.name ?? `${cap(g(unit, "un", "une"))} ${unit.one}`;
   const selected = selection.filter((s) => byId.has(s.roomId));
   const others = free.filter((r) => !selected.some((s) => s.roomId === r.id));
 
@@ -138,7 +142,7 @@ export default function DossierForm({
   );
   const errors: CombinationError[] = check.ok ? [] : check.errors;
   const roomErrors = (id: string) => errors.filter((e) => "roomId" in e && e.roomId === id);
-  const globalErrors = [...new Set(errors.filter((e) => !("roomId" in e)).map((e) => combinationErrorMessage(e, nameOf)))];
+  const globalErrors = [...new Set(errors.filter((e) => !("roomId" in e)).map((e) => combinationErrorMessage(e, nameOf, unit)))];
   const placed = selected.reduce((s, r) => s + r.adults + r.minors, 0);
   const people = party.adults + party.minors;
 
@@ -209,7 +213,7 @@ export default function DossierForm({
         {cancelled && <p className="s-alert">Le paiement a été annulé. Vous pouvez réessayer ci-dessous.</p>}
         {dropped && !state && (
           <p className="s-alert" data-testid="dossier-dropped">
-            Une chambre choisie n&apos;est plus disponible pour ces dates : vérifiez la proposition ci-dessous.
+            {cap(g(unit, "un", "une"))} {unit.one} {g(unit, "choisi", "choisie")} n&apos;est plus disponible pour ces dates : vérifiez la proposition ci-dessous.
           </p>
         )}
         {state?.error && (
@@ -267,13 +271,13 @@ export default function DossierForm({
             </div>
           </div>
           <p className={`s-status ${placed === people && check.ok ? "is-good" : "is-warn"}`} data-testid="dossier-placed">
-            {plural(placed, "voyageur placé", "voyageurs placés")} sur {people}, dans {plural(selected.length, "chambre", "chambres")}
+            {plural(placed, "voyageur placé", "voyageurs placés")} sur {people}, dans {plural(selected.length, unit.one, unit.many)}
           </p>
         </fieldset>
 
         <section className="s-dossier-rooms" aria-labelledby="dossier-rooms-title">
           <h2 id="dossier-rooms-title" className="s-h3">
-            Vos chambres
+            {cap(unit.many)}
           </h2>
           {globalErrors.length > 0 && (
             <div className="s-status-row" data-testid="dossier-errors" aria-live="polite">
@@ -339,7 +343,7 @@ export default function DossierForm({
                     <div className="s-status-row" aria-live="polite">
                       {errs.map((e) => (
                         <span key={e.code} className="s-status is-bad" data-testid="dossier-room-error">
-                          {combinationErrorMessage(e, nameOf)}
+                          {combinationErrorMessage(e, nameOf, unit)}
                         </span>
                       ))}
                     </div>
@@ -347,7 +351,7 @@ export default function DossierForm({
 
                   {roomExtras.length > 0 && (
                     <div className="s-dossier-extras" data-testid="booking-extras">
-                      <p className="s-dossier-sub">Options de cette chambre</p>
+                      <p className="s-dossier-sub">Options de {thisUnit(unit)}</p>
                       <ExtraOptions
                         extras={roomExtras}
                         chosen={chosen[s.roomId] ?? []}
@@ -364,7 +368,7 @@ export default function DossierForm({
                       />
                       {selected.length > 1 && (
                         <button type="button" className="s-chip-btn" onClick={() => applyToAll(s.roomId)}>
-                          Appliquer ces options à toutes les chambres
+                          Appliquer ces options à {unit.fem ? "toutes" : "tous"} les {unit.many}
                         </button>
                       )}
                     </div>
@@ -385,7 +389,7 @@ export default function DossierForm({
                             reassign(ids.map((id) => (id === s.roomId ? to : id)));
                           }}
                         >
-                          <option value="">Choisir une autre chambre…</option>
+                          <option value="">Choisir {g(unit, "un", "une")} autre {unit.one}…</option>
                           {others.map((o) => (
                             <option key={o.id} value={o.id}>
                               {o.name} · {o.capacity} pers. · {formatEuros(o.totalPrice)}
@@ -400,7 +404,7 @@ export default function DossierForm({
                         className="s-chip-btn is-quiet"
                         onClick={() => reassign(ids.filter((id) => id !== s.roomId))}
                       >
-                        Retirer cette chambre
+                        Retirer {thisUnit(unit)}
                       </button>
                     )}
                   </div>
@@ -411,7 +415,7 @@ export default function DossierForm({
 
           {others.length > 0 && (
             <div className="s-group s-dossier-add" data-testid="dossier-add">
-              <p className="s-dossier-sub">Ajouter une chambre</p>
+              <p className="s-dossier-sub">Ajouter {g(unit, "un", "une")} {unit.one}</p>
               <ul className="s-search-rooms">
                 {others.map((o) => (
                   <li key={o.id}>
@@ -451,7 +455,7 @@ export default function DossierForm({
       <aside className="s-summary" data-testid="booking-summary">
         <div className="s-summary-card">
           <p className="s-summary-room">
-            {selected.length === 1 ? byId.get(selected[0].roomId)!.name : plural(selected.length, "chambre", "chambres")}
+            {selected.length === 1 ? byId.get(selected[0].roomId)!.name : plural(selected.length, unit.one, unit.many)}
           </p>
           <dl className="s-rows">
             <Row label="Arrivée" value={fmtDate(checkIn)} />
@@ -502,7 +506,7 @@ export default function DossierForm({
               Démo : carte de test 4242 4242 4242 4242, date future, CVC au choix
             </p>
           )}
-          <p className="s-hint">Un seul paiement sécurisé par Stripe pour toutes les chambres. Confirmation envoyée par email.</p>
+          <p className="s-hint">Un seul paiement sécurisé par Stripe pour {unit.fem ? "toutes" : "tous"} les {unit.many}. Confirmation envoyée par email.</p>
           {(host.checkInTime || host.checkOutTime) && (
             <p className="s-hint">
               {[host.checkInTime && `Arrivée : ${host.checkInTime}`, host.checkOutTime && `Départ : ${host.checkOutTime}`]

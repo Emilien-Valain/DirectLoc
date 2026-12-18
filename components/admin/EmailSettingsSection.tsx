@@ -11,6 +11,7 @@ import {
 } from "@/components/admin/ui";
 import { DEFAULT_REMINDER_DAYS, MAX_REMINDER_DAYS } from "@/lib/email-template";
 import EmailVariablesHelp from "@/components/admin/EmailVariablesHelp";
+import EmailPreview from "@/components/admin/EmailPreview";
 
 type EmailSettingsSectionProps = {
   confirmationMessage?: string;
@@ -18,6 +19,7 @@ type EmailSettingsSectionProps = {
   reminderDaysBefore?: number;
   reminderMessage?: string;
   reviewUrl?: string;
+  variableExamples: Record<string, string>;
 };
 
 export default function EmailSettingsSection({
@@ -26,13 +28,14 @@ export default function EmailSettingsSection({
   reminderDaysBefore,
   reminderMessage,
   reviewUrl,
+  variableExamples,
 }: EmailSettingsSectionProps) {
   const form = useFormAction(updateEmailSettings);
 
   return (
     <SettingsSection
       title="Emails"
-      desc="Personnalisez les messages envoyés aux clients par email. Les infos et le message propres à chaque chambre (étage, code d'accès, wifi…) se règlent plus bas, dans « Par chambre »."
+      desc="Personnalisez les messages envoyés aux clients par email. Les infos et le message propres à chaque logement (étage, code d'accès, wifi…) se règlent plus bas, dans « Par logement »."
     >
       {form.saved && (
         <StatusBanner variant="success">
@@ -42,7 +45,7 @@ export default function EmailSettingsSection({
       {form.error && <StatusBanner variant="error">{form.error}</StatusBanner>}
 
       <form onSubmit={form.onSubmit}>
-        <EmailVariablesHelp />
+        <EmailVariablesHelp examples={variableExamples} />
 
         <Field
           label="Message de confirmation de réservation"
@@ -57,6 +60,7 @@ export default function EmailSettingsSection({
             placeholder="ex : Nous avons hâte de vous accueillir, {client} ! N'hésitez pas à nous contacter pour toute demande spéciale."
           />
         </Field>
+        <EmailPreview kind="confirmation" textareaId="email-confirmation" />
 
         <div className="grid grid-cols-1 sm:grid-cols-[180px_1fr] gap-3">
           <Field
@@ -89,6 +93,7 @@ export default function EmailSettingsSection({
             />
           </Field>
         </div>
+        <EmailPreview kind="reminder" textareaId="email-reminder" />
 
         <Field
           label="Message post-séjour"
@@ -103,6 +108,7 @@ export default function EmailSettingsSection({
             placeholder="ex : Merci pour votre séjour ! Nous espérons vous revoir bientôt."
           />
         </Field>
+        <EmailPreview kind="thank_you" textareaId="email-poststay" />
 
         <Field
           label="Lien Google Reviews"

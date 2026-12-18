@@ -15,12 +15,12 @@ type Room = { id: string; name: string; emailMessage?: string | null; info?: unk
 export default function RoomEmailsSection({ rooms }: { rooms: Room[] }) {
   return (
     <SettingsSection
-      title="Par chambre"
-      desc="Étage, code d'accès, wifi… et un message ajouté aux emails de confirmation et de rappel des réservations de cette chambre."
+      title="Par logement"
+      desc="Étage, code d'accès, wifi… et un message ajouté aux emails de confirmation et de rappel des réservations de ce logement."
     >
       {rooms.length === 0 ? (
         <p className="text-[13px]" style={{ color: "var(--admin-text-muted)" }}>
-          Aucune chambre pour l&apos;instant.
+          Aucun logement pour l&apos;instant.
         </p>
       ) : (
         <div className="space-y-2.5">
@@ -57,14 +57,14 @@ function RoomEmailCard({ room }: { room: Room }) {
         <RoomInfoFields initial={asRoomInfo(room.info)} fieldError={form.fieldError} />
         <Field
           label="Message dans les emails"
-          hint="Ajouté aux emails de confirmation et de rappel des réservations de cette chambre."
+          hint="Ajouté aux emails de confirmation et de rappel des réservations de ce logement."
           error={form.fieldError("messageEmail")}
         >
           <AdminTextarea
             name="messageEmail"
             rows={3}
             defaultValue={room.emailMessage ?? ""}
-            placeholder="ex : Votre chambre {chambre} est au {etage}. Code de la porte : {code_acces}. Wi-Fi {wifi}, mot de passe {wifi_mdp}."
+            placeholder="ex : Votre logement {logement} est au {etage}. Code de la porte : {code_acces}. Wi-Fi {wifi}, mot de passe {wifi_mdp}."
           />
         </Field>
         <button

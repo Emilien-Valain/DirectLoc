@@ -13,6 +13,8 @@ import { getDossierBookingIds } from "@/lib/dossiers";
 import type { TenantConfig } from "@/lib/tenant-context";
 import { parseShare } from "@/lib/network-geo";
 import { recheckShare } from "@/lib/network";
+import { getRoomsPublic } from "@/lib/queries/public";
+import { vocabulary } from "@/lib/vocabulary";
 import { getBookingLines } from "@/lib/queries/extras";
 
 // Tunnel de réservation : rien à indexer.
@@ -133,6 +135,7 @@ export default async function ConfirmationPage({
         totalPrice={totalPrice}
         reference={reference}
         config={config}
+        unit={vocabulary(config, (await getRoomsPublic(tenant.id)).map((r) => r.name)).unit}
         share={shareFollowUp}
       />
     </PublicLayout>

@@ -10,6 +10,7 @@ import { requireTenant } from "@/lib/tenant-context";
 import { getRoomsPublic } from "@/lib/queries/public";
 import { getMinPricesPerNight } from "@/lib/pricing";
 import { tenantMetadata } from "@/lib/seo";
+import { g } from "@/lib/vocabulary";
 
 export async function generateMetadata() {
   const tenant = await requireTenant();
@@ -45,9 +46,9 @@ export default async function ChambresPage() {
       <div className="s-page">
         <Breadcrumb items={[{ href: "/", label: "Accueil" }, { label: copy.kind }]} />
         <h1 className="s-h1">{copy.heading}{copy.where}</h1>
-        {copy.alma && rooms.length > 0 && <AlmaGuide rooms={rooms} />}
+        {copy.alma && rooms.length > 0 && <AlmaGuide rooms={rooms} unit={copy.vocab.unit} />}
         {rooms.length === 0 ? (
-          <p className="s-prose">Les chambres seront bientôt présentées ici.</p>
+          <p className="s-prose">Les {copy.vocab.unit.many} seront bientôt {g(copy.vocab.unit, "présentés", "présentées")} ici.</p>
         ) : (
           <ol className="s-room-index">
             {rooms.map((room, i) => {

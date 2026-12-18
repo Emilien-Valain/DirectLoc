@@ -3,7 +3,9 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
-import { bookings } from "@/db/schema";
+import { bookings, tenants } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { cap, g, vocabulary, type Unit } from "@/lib/vocabulary";
 import { companyBillingColumns } from "@/lib/invoicing";
 import { fullName } from "@/lib/guest-name";
 import {
@@ -97,15 +99,17 @@ export async function createDossierPublic(
 
   // 1. La combinaison (chambres libres du tenant, capacités, un adulte par chambre, totaux).
   const candidates = await loadRoomCandidates(tenantId, checkIn, checkOut);
-  const nameOf = (id: string) => candidates.find((c) => c.id === id)?.name ?? "Une chambre";
+  const host = await db.query.tenants.findFirst({ where: eq(tenants.id, tenantId), columns: { config: true } });
+  const { unit } = vocabulary(host?.config, candidates.map((c) => c.name));
+  const nameOf = (id: string) => candidates.find((c) => c.id === id)?.name ?? `${cap(g(unit, "un", "une"))} ${unit.one}`;
   const check = validateCombination(candidates, plan, adults, minors);
   if (!check.ok) {
     const gone = check.errors.flatMap((e) =>
       e.code === "unknown_room" || e.code === "room_excluded" ? [e.roomId] : [],
     );
-    if (gone.length > 0) return goneState(gone, candidates, adults, minors, values);
+    if (gone.length > 0) return goneState(unit, gone, candidates, adults, minors, values);
     return {
-      error: [...new Set(check.errors.map((e) => combinationErrorMessage(e, nameOf)))].join(" "),
+      error: [...new Set(check.errors.map((e) => combinationErrorMessage(e, nameOf, unit)))].join(" "),
       values,
     };
   }
@@ -171,7 +175,7 @@ export async function createDossierPublic(
     ) {
       // Chambre prise entre la validation et l'admission : rien n'a été créé (rollback).
       const fresh = await loadRoomCandidates(tenantId, checkIn, checkOut);
-      return goneState([e.roomId], fresh, adults, minors, values, nameOf(e.roomId));
+      return goneState(unit, [e.roomId], fresh, adults, minors, values, nameOf(e.roomId));
     }
     throw reason;
   }
@@ -234,6 +238,7 @@ export async function createDossierPublic(
 
 /** Une ou plusieurs chambres ne sont plus libres : on le dit et on propose une autre combinaison. */
 function goneState(
+  unit: Unit,
   gone: string[],
   candidates: LoadedCandidate[],
   adults: number,
@@ -242,15 +247,15 @@ function goneState(
   goneName?: string,
 ): NonNullable<DossierBookingState> {
   const lead = goneName
-    ? `« ${goneName} » vient d'être réservée pour ces dates.`
+    ? `« ${goneName} » vient d'être ${g(unit, "réservé", "réservée")} pour ces dates.`
     : gone.length > 1
-      ? "Des chambres choisies ne sont plus disponibles pour ces dates."
-      : "Une chambre choisie n'est plus disponible pour ces dates.";
+      ? `Des ${unit.many} ${g(unit, "choisis", "choisies")} ne sont plus disponibles pour ces dates.`
+      : `${cap(g(unit, "un", "une"))} ${unit.one} ${g(unit, "choisi", "choisie")} n'est plus disponible pour ces dates.`;
   const free = candidates.filter((c) => !gone.includes(c.id));
   const next = suggestCombination(free, adults, minors);
   if (!next.ok) {
     return {
-      error: `${lead} Rien n'a été réservé. ${noCombinationMessage(next.reason, adults + minors, adults, next.maxCapacity, ruleReasons(free))}`,
+      error: `${lead} Rien n'a été réservé. ${noCombinationMessage(next.reason, adults + minors, adults, next.maxCapacity, ruleReasons(free), unit)}`,
       values,
       gone,
     };

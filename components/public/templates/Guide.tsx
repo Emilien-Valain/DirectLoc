@@ -14,6 +14,7 @@ import {
   type PublicRoom,
 } from "@/components/public/Site";
 import { formatEuros } from "@/lib/utils";
+import { cap, theUnit, type Vocabulary } from "@/lib/vocabulary";
 
 /**
  * Le Guide du parc (clé en base : guide) — une brochure Unigrid de parc
@@ -31,10 +32,12 @@ export function GuideHeader({
   name,
   config,
   showLocation,
+  vocab,
 }: {
   name: string;
   config: TenantConfig;
   showLocation: boolean;
+  vocab: Vocabulary;
 }) {
   const eyebrow = config.heroEyebrow ?? placeLine(config);
   return (
@@ -52,11 +55,11 @@ export function GuideHeader({
         </div>
         <nav className="s-nav g-nav" aria-label="Navigation principale">
           <Link href="/chambres" className="s-nav-link">
-            Chambres
+            {cap(vocab.unit.many)}
           </Link>
           {hasStory(config) && (
             <Link href="/#la-maison" className="s-nav-link">
-              La maison
+              {cap(vocab.place.the)}
             </Link>
           )}
           {showLocation && (
@@ -68,7 +71,7 @@ export function GuideHeader({
             Réserver
           </Link>
         </nav>
-        <SiteMenu showLocation={showLocation} />
+        <SiteMenu showLocation={showLocation} vocab={vocab} />
       </header>
       <div className="g-band" aria-hidden="true" />
     </div>
@@ -81,13 +84,16 @@ export function GuideHome({
   rooms,
   totalRooms,
   showLocation,
+  vocab,
 }: {
   tenant: Tenant;
   config: TenantConfig;
   rooms: PublicRoom[];
   totalRooms: number;
   showLocation: boolean;
+  vocab: Vocabulary;
 }) {
+  const { unit, place } = vocab;
   const photo = config.heroPhoto?.url;
   const pitch = config.heroSubtitle;
   const gallery = config.galleryPhotos ?? [];
@@ -108,16 +114,16 @@ export function GuideHome({
             </>
           ) : (
             <div className="g-flat">
-              <h1 className="g-flat-title">{config.heroTitle ?? `${roomsInWords(totalRooms)}.`}</h1>
+              <h1 className="g-flat-title">{config.heroTitle ?? `${roomsInWords(totalRooms, unit)}.`}</h1>
               {pitch && <p className="g-flat-pitch">{pitch}</p>}
             </div>
           )}
         </div>
         <aside className="g-plan">
-          <Search title="Planifier votre séjour" />
+          <Search title="Planifier votre séjour" unit={unit} />
           {rooms.length > 0 && (
             <div className="g-plan-rooms">
-              <h2 className="g-label">{totalRooms > 1 ? `Nos ${totalRooms} chambres` : "Notre chambre"}</h2>
+              <h2 className="g-label">{totalRooms > 1 ? `Nos ${totalRooms} ${unit.many}` : `Notre ${unit.one}`}</h2>
               {rooms.map((r, i) => (
                 <Link key={r.id} href={`/chambres/${r.slug}`} className="g-plan-room">
                   <span className="g-num" aria-hidden="true">
@@ -135,17 +141,17 @@ export function GuideHome({
         </aside>
       </section>
 
-      <HomeStats config={config} />
+      <HomeStats config={config} place={place} />
 
       {rooms.length > 0 && (
         <section className="g-section" id="chambres" aria-labelledby="g-rooms-title">
           <div className="g-head">
             <h2 id="g-rooms-title" className="g-h2">
-              {totalRooms > 1 ? "Les chambres" : "La chambre"}
+              {cap(theUnit(unit, totalRooms))}
             </h2>
             {totalRooms > rooms.length && (
               <Link href="/chambres" className="g-head-link">
-                Voir les {totalRooms} chambres →
+                Voir les {totalRooms} {unit.many} →
               </Link>
             )}
           </div>
@@ -203,7 +209,7 @@ export function GuideHome({
           {hasStory(config) && (
             <section id="la-maison" className="g-story" aria-labelledby="g-story-title">
               <h2 id="g-story-title" className="g-h2">
-                La maison
+                {cap(place.the)}
               </h2>
               {config.storyTitle && <p className="g-story-title">{config.storyTitle}</p>}
               {config.storyText && <p className="g-story-text">{config.storyText}</p>}

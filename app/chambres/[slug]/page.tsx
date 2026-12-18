@@ -12,6 +12,7 @@ import { getFeesByTenant } from "@/lib/queries/fees";
 import { matchesRoom } from "@/lib/extras";
 import { metaDescription, roomJsonLd, tenantBaseUrl, tenantMetadata } from "@/lib/seo";
 import JsonLd from "@/components/public/JsonLd";
+import { cap, vocabulary } from "@/lib/vocabulary";
 import { CarnetRoom } from "@/components/public/templates/Carnet";
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }) {
@@ -68,6 +69,7 @@ export default async function ChambreDetailPage({
   const withPrice = <T extends { id: string }>(r: T) => ({ ...r, minPrice: minPrices.get(r.id)! });
   const today = parisToday();
   const config = (tenant.config ?? {}) as TenantConfig;
+  const { unit } = vocabulary(config, allRooms.map((r) => r.name));
   // Ce que le voyageur doit savoir avant de choisir ses dates, tiré des réglages de l'hôte.
   const facts = [
     ["Capacité", `Jusqu'à ${room.capacity} personne${room.capacity > 1 ? "s" : ""}`],
@@ -128,7 +130,7 @@ export default async function ChambreDetailPage({
         <Breadcrumb
           items={[
             { href: "/", label: "Accueil" },
-            { href: "/chambres", label: "Chambres" },
+            { href: "/chambres", label: cap(unit.many) },
             { label: room.name },
           ]}
         />
@@ -163,7 +165,7 @@ export default async function ChambreDetailPage({
         {others.length > 0 && (
           <section className="s-other-rooms" aria-labelledby="autres-chambres">
             <h2 id="autres-chambres" className="s-h3">
-              Les autres chambres
+              Les autres {unit.many}
             </h2>
             <div className="s-room-list">
               {others.map((r) => (

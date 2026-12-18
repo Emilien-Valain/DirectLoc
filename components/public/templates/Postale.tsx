@@ -16,6 +16,7 @@ import {
 } from "@/components/public/Site";
 import { formatEuros } from "@/lib/utils";
 import { greeting } from "@/lib/place";
+import { cap, g, type Vocabulary } from "@/lib/vocabulary";
 
 /**
  * La Carte postale (clé en base : postale) — « Greetings from » : grandes
@@ -36,10 +37,12 @@ export function PostaleHeader({
   name,
   config,
   showLocation,
+  vocab,
 }: {
   name: string;
   config: TenantConfig;
   showLocation: boolean;
+  vocab: Vocabulary;
 }) {
   return (
     <header className="s-header p-header">
@@ -52,11 +55,11 @@ export function PostaleHeader({
       </Link>
       <nav className="s-nav p-nav" aria-label="Navigation principale">
         <Link href="/chambres" className="s-nav-link">
-          Chambres
+          {cap(vocab.unit.many)}
         </Link>
         {hasStory(config) && (
           <Link href="/#la-maison" className="s-nav-link">
-            La maison
+            {cap(vocab.place.the)}
           </Link>
         )}
         {showLocation && (
@@ -68,7 +71,7 @@ export function PostaleHeader({
           Réserver
         </Link>
       </nav>
-      <SiteMenu showLocation={showLocation} />
+      <SiteMenu showLocation={showLocation} vocab={vocab} />
     </header>
   );
 }
@@ -79,13 +82,16 @@ export function PostaleHome({
   rooms,
   totalRooms,
   showLocation,
+  vocab,
 }: {
   tenant: Tenant;
   config: TenantConfig;
   rooms: PublicRoom[];
   totalRooms: number;
   showLocation: boolean;
+  vocab: Vocabulary;
 }) {
+  const { unit, place } = vocab;
   const town = townName(config);
   const pc = postcode(config);
   const [greet, word] = greeting(town ?? tenant.name);
@@ -125,7 +131,7 @@ export function PostaleHome({
         </span>
         {pitch && <p className="p-pitch">{pitch}</p>}
         <div className="p-search">
-          <Search title="Écrivez-nous vos dates…" submitLabel="Envoyer la carte →" />
+          <Search title="Écrivez-nous vos dates…" submitLabel="Envoyer la carte →" unit={unit} />
         </div>
       </section>
 
@@ -133,8 +139,8 @@ export function PostaleHome({
         <section id="chambres" className="p-section" aria-labelledby="p-rooms-title">
           <h2 id="p-rooms-title" className="p-h2">
             {totalRooms > 1
-              ? `${roomsInWords(totalRooms)}, ${roomsInWords(totalRooms).split(" ")[0].toLowerCase()} cartes`
-              : "Une chambre, une carte"}
+              ? `${roomsInWords(totalRooms, unit)}, ${roomsInWords(totalRooms, unit).split(" ")[0].toLowerCase()} cartes`
+              : `${cap(g(unit, "un", "une"))} ${unit.one}, une carte`}
           </h2>
           <div className="p-cards">
             {rooms.map((room, i) => {
@@ -176,7 +182,7 @@ export function PostaleHome({
         </section>
       )}
 
-      <HomeStats config={config} />
+      <HomeStats config={config} place={place} />
 
       {gallery.length > 0 && (
         <section className="p-section" aria-labelledby="p-gallery-title">
@@ -200,7 +206,7 @@ export function PostaleHome({
         <section className={`p-letter${hasStory(config) && showLocation ? " is-pair" : ""}`} aria-label="La lettre des hôtes">
           {hasStory(config) && (
             <div id="la-maison" className="p-letter-msg">
-              <h2 className="p-label">La maison</h2>
+              <h2 className="p-label">{cap(place.the)}</h2>
               {config.storyTitle && <p className="p-letter-title">{config.storyTitle}</p>}
               {config.storyText && <p className="p-letter-text">{config.storyText}</p>}
               {config.storyEyebrow && <p className="p-signature">{config.storyEyebrow}</p>}

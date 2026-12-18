@@ -5,6 +5,7 @@ import { requireSession } from "@/lib/session";
 import { db } from "@/lib/db";
 import { tenants, rooms, icalSources } from "@/db/schema";
 import SettingsPageClient from "@/components/admin/SettingsPageClient";
+import { emailVariableExamples } from "@/lib/actions/email-preview";
 import type { TenantConfig } from "@/lib/tenant-context";
 import { getExtrasByTenant } from "@/lib/queries/extras";
 import { getFeesByTenant } from "@/lib/queries/fees";
@@ -82,10 +83,11 @@ export default async function ParametresPage() {
     .where(eq(icalSources.tenantId, tenantId))
     .orderBy(asc(rooms.name), asc(icalSources.name));
 
-  const [extras, fees, demo] = await Promise.all([
+  const [extras, fees, demo, variableExamples] = await Promise.all([
     getExtrasByTenant(tenantId),
     getFeesByTenant(tenantId),
     isDemoTenant(tenantId),
+    emailVariableExamples(),
   ]);
 
   const stripeIdentity = tenant.stripeAccountId && !demo ? await fetchStripeIdentity(tenant.stripeAccountId) : null;
@@ -117,6 +119,7 @@ export default async function ParametresPage() {
         extras={extras}
         fees={fees}
         demo={demo}
+        variableExamples={variableExamples}
         invoicing={{
           legalName: tenant.legalName,
           siret: tenant.siret,

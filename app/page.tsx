@@ -3,6 +3,7 @@ import PublicLayout, { hasLocation } from "@/components/public/PublicLayout";
 import { HomeHero, HomeStory, HomeStats, HomeGallery, HomeLocation } from "@/components/public/Site";
 import { requireTenant } from "@/lib/tenant-context";
 import { getRoomsPublic } from "@/lib/queries/public";
+import { vocabulary } from "@/lib/vocabulary";
 import { getMinPricesPerNight } from "@/lib/pricing";
 import type { TenantConfig } from "@/lib/tenant-context";
 import { lodgingJsonLd, metaDescription, tenantBaseUrl, tenantMetadata } from "@/lib/seo";
@@ -31,6 +32,7 @@ export default async function HomePage() {
   const config = (tenant.config ?? {}) as TenantConfig;
 
   const allRooms = await getRoomsPublic(tenant.id);
+  const vocab = vocabulary(config, allRooms.map((r) => r.name));
   const featured = allRooms.slice(0, 4);
   const minPrices = await getMinPricesPerNight(featured, tenant.id);
   const featuredRooms = featured.map((room) => ({ ...room, minPrice: minPrices.get(room.id)! }));
@@ -45,6 +47,7 @@ export default async function HomePage() {
           rooms={featuredRooms}
           totalRooms={allRooms.length}
           showLocation={hasLocation(config)}
+          vocab={vocab}
         />
       ) : config.template === "guide" ? (
         <GuideHome
@@ -53,6 +56,7 @@ export default async function HomePage() {
           rooms={featuredRooms}
           totalRooms={allRooms.length}
           showLocation={hasLocation(config)}
+          vocab={vocab}
         />
       ) : config.template === "defilant" ? (
         <DefilantHome
@@ -61,6 +65,7 @@ export default async function HomePage() {
           rooms={featuredRooms}
           totalRooms={allRooms.length}
           showLocation={hasLocation(config)}
+          vocab={vocab}
         />
       ) : config.template === "postale" ? (
         <PostaleHome
@@ -69,6 +74,7 @@ export default async function HomePage() {
           rooms={featuredRooms}
           totalRooms={allRooms.length}
           showLocation={hasLocation(config)}
+          vocab={vocab}
         />
       ) : (
         <>
@@ -77,10 +83,11 @@ export default async function HomePage() {
             config={config}
             rooms={featuredRooms}
             totalRooms={allRooms.length}
+            vocab={vocab}
           />
           <HomeStory config={config} />
-          <HomeStats config={config} />
-          <HomeGallery config={config} />
+          <HomeStats config={config} place={vocab.place} />
+          <HomeGallery config={config} place={vocab.place} />
           {hasLocation(config) && <HomeLocation tenant={tenant} config={config} />}
         </>
       )}
