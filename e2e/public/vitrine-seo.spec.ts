@@ -8,7 +8,7 @@ import { mailBody } from "../helpers/mail-body";
  */
 
 const VITRINE = "http://directloc.localhost:3001";
-const PAGES = ["/", "/reservation-directe-gite", "/commission-airbnb", "/a-propos", "/mentions-legales"] as const;
+const PAGES = ["/", "/reservation-directe-gite", "/synchroniser-calendriers-airbnb-booking", "/commission-airbnb", "/a-propos", "/mentions-legales"] as const;
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "10.10.0.44" } });
 
@@ -78,7 +78,37 @@ test.describe("Vitrine — référencement", () => {
     await rate.fill("0");
     await expect(page.locator(".alm-verdict")).toContainText("ne se rembourse pas");
     await rate.fill("150");
-    await expect(page.locator(".alm-verdict")).toContainText("entre 0 et 100 %");
+    await expect(page.locator(".alm-verdict")).toContainText("entre 0 et 100");
+  });
+
+  test("le simulateur reproduit le diagnostic de deux gîtes, y compris les remises", async ({ page }) => {
+    await page.goto(`${VITRINE}/commission-airbnb`);
+    await page.setViewportSize({ width: 360, height: 800 });
+    const estimate = page.locator(".alm-bareme");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await estimate.getByLabel(/Prix moyen/).fill("250");
+    await estimate.getByLabel(/Commission de/).fill("15");
+    await estimate.getByLabel("Nombre de logements").fill("2");
+    await estimate.getByLabel(/Séjours passant/).fill("26");
+    await expect(estimate.locator(".alm-verdict-head")).toContainText("26 séjours");
+    await expect(estimate.locator(".alm-verdict-after")).toContainText("17 €");
+    await estimate.getByLabel(/Remise et/).fill("32.50");
+    await expect(estimate).toContainText("ne se rembourse pas");
+    await expect(estimate.locator(".alm-verdict-after")).toContainText("-828 €");
+    await estimate.getByLabel(/Séjours passant/).fill("1.5");
+    await expect(estimate).toContainText("un nombre entier");
+  });
+
+  test("le guide iCal est accessible depuis le calendrier et daté dans le sitemap", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto(VITRINE);
+    await page.locator("#calendriers").getByRole("link", { name: /synchronisation/ }).click();
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Airbnb et Booking");
+    const article = (await graph(page)).find((n) => n["@type"] === "Article")!;
+    expect(article.url).toEqual(page.url());
+    const sitemap = await (await page.request.get(`${VITRINE}/sitemap.xml`)).text();
+    expect(sitemap.replace(/\s/g, "")).toContain(`<loc>${article.url}</loc><lastmod>${article.dateModified}</lastmod>`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   });
 
   test("/a-propos : liens d'identité, aucun texte provisoire", async ({ page }) => {
@@ -122,12 +152,12 @@ test.describe("Vitrine — référencement", () => {
 
   test("sitemap : accueil et pages éditoriales, jamais de chambre d'hôtel", async ({ request }) => {
     const body = await (await request.get(`${VITRINE}/sitemap.xml`)).text();
-    for (const path of ["/reservation-directe-gite", "/commission-airbnb", "/a-propos"]) expect(body).toContain(`<loc>${VITRINE}${path}</loc>`);
+    for (const path of ["/reservation-directe-gite", "/synchroniser-calendriers-airbnb-booking", "/commission-airbnb", "/a-propos"]) expect(body).toContain(`<loc>${VITRINE}${path}</loc>`);
     expect(body).not.toContain("/chambres/");
   });
 
   test("ces chemins sur un domaine d'hôtel ne servent pas la vitrine", async ({ request }) => {
-    for (const path of ["/reservation-directe-gite", "/commission-airbnb", "/a-propos", "/og"]) {
+    for (const path of ["/reservation-directe-gite", "/synchroniser-calendriers-airbnb-booking", "/commission-airbnb", "/a-propos", "/og"]) {
       expect((await request.get(path)).status()).toBe(404);
     }
   });

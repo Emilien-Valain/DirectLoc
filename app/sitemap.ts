@@ -20,7 +20,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     const base = `${proto}://${headersList.get("host")}`;
     return [
       { url: base, changeFrequency: "monthly", priority: 1 },
-      ...GUIDES.map((g) => ({ url: `${base}${g.path}`, changeFrequency: "monthly" as const, priority: 0.7 })),
+      ...GUIDES.map((g) => ({ url: `${base}${g.path}`, lastModified: g.updated, changeFrequency: "monthly" as const, priority: 0.7 })),
     ];
   }
 

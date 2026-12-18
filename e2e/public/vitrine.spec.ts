@@ -85,21 +85,21 @@ test.describe("Site vitrine — barème", () => {
   test("le seuil annuel suit le panier, la commission et le nombre de logements", async ({ page }) => {
     await page.goto(VITRINE);
     const estimate = page.locator(".alm-bareme");
-    await expect(estimate.locator(".alm-verdict-head")).toHaveText("5 séjours en direct par an suffisent à payer votre site.");
-    await expect(estimate.getByRole("row", { name: /Chaque séjour réservé en direct/ })).toContainText("113,22 € gardés");
+    await expect(estimate.locator(".alm-verdict-head")).toHaveText("5 séjours en direct par an pour couvrir votre abonnement.");
+    await expect(estimate.getByRole("row", { name: /Commission évitée par séjour/ })).toContainText("113,22 €");
     await expect(estimate.getByRole("row", { name: /Votre abonnement Solo/ })).toContainText("468 € / an");
-    await expect(estimate.locator(".alm-verdict-after")).toHaveText("À partir du 6e séjour, tout est pour vous.");
+    await expect(estimate.locator(".alm-verdict-after")).toHaveText("Pour 10 séjours, le solde annuel après abonnement est de 531 €.");
     await estimate.getByLabel("Nombre de logements").fill("7");
-    await expect(estimate).toContainText("14 séjours");
+    await expect(estimate).toContainText("16 séjours");
     await expect(estimate.getByRole("row", { name: /Votre abonnement Grand/ })).toContainText("1 524 € / an");
     await estimate.getByLabel(/Prix moyen/).fill("100");
     await estimate.getByLabel(/Commission de/).fill("10");
-    await expect(estimate).toContainText("153 séjours");
+    await expect(estimate).toContainText("191 séjours");
     await estimate.getByLabel(/Commission de/).fill("0");
     await expect(estimate).toContainText("ne se rembourse pas");
-    await expect(estimate.getByRole("table")).toHaveCount(0);
+    await expect(estimate.locator(".alm-verdict-after")).toContainText("-1 544 €");
     await estimate.getByLabel(/Prix moyen/).fill("");
-    await expect(estimate).toContainText("Indiquez un prix positif");
+    await expect(estimate).toContainText("entre 0,01 et 100 000");
   });
 
   test("sur téléphone, les deux démos et le rappel sont accessibles dès la couverture", async ({ page }) => {

@@ -28,11 +28,27 @@ export const OPEN_GRAPH = {
 };
 
 /** Pages éditoriales de la vitrine : sitemap, bloc « À lire », liens croisés. */
-export const GUIDES = [
-  { path: "/reservation-directe-gite", title: "Comment prendre des réservations en direct pour son gîte ?" },
-  { path: "/commission-airbnb", title: "Commission Airbnb 2026 : combien paie vraiment un propriétaire ?" },
-  { path: "/a-propos", title: "À propos : qui est derrière DirectLoc" },
-] as const;
+export const GITE = {
+  path: "/reservation-directe-gite",
+  title: "Comment prendre des réservations en direct pour son gîte ?",
+  updated: "2026-12-18",
+} as const;
+export const COMMISSION = {
+  path: "/commission-airbnb",
+  title: "Commission Airbnb en 2026 : quels frais pour l’hôte ?",
+  updated: "2026-12-18",
+} as const;
+export const CALENDRIERS = {
+  path: "/synchroniser-calendriers-airbnb-booking",
+  title: "Comment synchroniser les calendriers Airbnb et Booking ?",
+  updated: "2026-12-18",
+} as const;
+export const ABOUT = {
+  path: "/a-propos",
+  title: "À propos : qui est derrière DirectLoc",
+  updated: "2026-12-18",
+} as const;
+export const GUIDES = [GITE, COMMISSION, CALENDRIERS, ABOUT] as const;
 
 /** Origine publique de la vitrine, lue sur la requête (le port compte en dev et en test). */
 export async function vitrineOrigin(): Promise<string> {

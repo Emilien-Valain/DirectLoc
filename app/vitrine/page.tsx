@@ -6,7 +6,7 @@ import { CalendarFigure } from "./CalendarFigure";
 import { Bareme } from "./Bareme";
 import type { Metadata } from "next";
 import JsonLd from "@/components/public/JsonLd";
-import { GUIDES, vitrineGraph, vitrineOrigin } from "./site";
+import { CALENDRIERS, COMMISSION, GITE, GUIDES, vitrineGraph, vitrineOrigin } from "./site";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -173,7 +173,11 @@ export default async function VitrinePage() {
         </p>
         <h3 className="alm-h3" id="simulateur">Combien de séjours pour rentabiliser votre site ?</h3>
         <Bareme />
-        <p className="alm-links"><a className="alm-link" href="#rappel" data-cta="rappel" data-placement="simulateur">Être rappelé pour en discuter</a></p>
+        <p className="alm-intro">En 15 minutes, vérifiez avec Émilien combien de séjours couvriraient votre abonnement.</p>
+        <p className="alm-links">
+          <a className="alm-link" href="#rappel" data-cta="rappel" data-placement="simulateur">Être rappelé pour faire le calcul</a>
+          <Link href={COMMISSION.path} className="alm-link">Retrouver ma commission Airbnb</Link>
+        </p>
       </section>
 
       <section className="alm-sheet alm-works" id="travaux" aria-labelledby="travaux-t">
@@ -183,6 +187,11 @@ export default async function VitrinePage() {
           <li><b>Deuxième semaine</b><span>On installe</span><p>On monte votre site, on importe vos photos, on branche le paiement en ligne et la synchronisation des calendriers. Vous relisez.</p></li>
           <li><b>Ensuite</b><span>Vous partagez votre site</span><p>Ajoutez le lien à votre fiche établissement ou à vos réponses aux voyageurs. Quand un voyageur réserve, il paie sur votre site. Vous recevez un e-mail et retrouvez tout dans votre tableau de bord.</p></li>
         </ol>
+        <p className="alm-intro">
+          Vous recevez déjà des demandes par téléphone ? Gardez la conversation pour les groupes et les cas particuliers.
+          Une fois les dates convenues, envoyez un lien de paiement et suivez le règlement dans votre tableau de bord.
+        </p>
+        <p className="alm-links"><Link className="alm-link" href={GITE.path}>Voir un exemple de réservation en direct pour deux gîtes</Link></p>
         <figure className="alm-example">
           <Image src="/brand/appart-alma.webp" alt="Site Appart Alma avec son formulaire de recherche de disponibilités" width={760} height={491} sizes="(max-width: 760px) 90vw, 320px" />
           <figcaption>
@@ -201,6 +210,7 @@ export default async function VitrinePage() {
           sembler libres. Si deux séjours se chevauchent après import, une alerte apparaît dans votre tableau de bord.
         </p>
         <MonthLeaf />
+        <p className="alm-links"><Link href={CALENDRIERS.path} className="alm-link">Vérifier la synchronisation entre Airbnb et Booking</Link></p>
       </section>
 
       <section className="alm-sheet" id="modeles" aria-labelledby="modeles-t">
@@ -223,12 +233,10 @@ export default async function VitrinePage() {
         <div className="alm-net-grid">
           <div>
             <p className="alm-intro">
-              Quand votre gîte est complet aux dates demandées, votre site propose au voyageur les hébergements DirectLoc
-              les plus proches qui sont libres. Il reste dans le bocage au lieu de repartir sur une plateforme, et vos voisins
-              vous renvoient leurs voyageurs de la même façon.
+              Si votre gîte est complet, votre site peut proposer un hébergement voisin lorsqu’un autre hôte du réseau a de la place aux dates demandées.
             </p>
             <p className="alm-intro">
-              Chaque voisin reçoit les réservations sur son propre site. Les suggestions dépendent des hébergements disponibles dans le réseau à ces dates.
+              Chaque voisin reçoit les réservations sur son propre site. En l’absence de voisin disponible, aucune adresse n’est proposée.
             </p>
           </div>
           <div className="alm-slip" aria-label="Exemple : message affiché au voyageur quand le gîte est complet">

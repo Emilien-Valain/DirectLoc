@@ -2,18 +2,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArticleShell } from "../ArticleShell";
 import { Bareme } from "../Bareme";
-import { OPEN_GRAPH } from "../site";
+import { CALENDRIERS, COMMISSION, GITE, OPEN_GRAPH } from "../site";
 
-const TITLE = "Commission Airbnb 2026 : combien paie vraiment un propriétaire ?";
-const UPDATED = "2026-12-05";
-// Pages officielles lues le 4 décembre 2026.
+const { title: TITLE, updated: UPDATED } = COMMISSION;
 const AIRBNB_FEES = "https://www.airbnb.fr/help/article/1857";
 const BOOKING_FEES = "https://partner.booking.com/fr/aide/commission-factures-et-taxes/factures/comprendre-votre-commission";
 
 export const metadata: Metadata = {
   title: `${TITLE} — DirectLoc`,
   description:
-    "Airbnb prélève 15,5 % de chaque séjour à la plupart des hôtes en 2026 (frais uniques). Exemple chiffré, frais voyageur, Booking, et simulateur pour votre gîte.",
+    "Frais Airbnb côté hôte en 2026. Retrouvez votre taux sur un versement et calculez le gain par séjour en direct après frais de paiement et remise.",
   alternates: { canonical: "/commission-airbnb" },
   openGraph: { ...OPEN_GRAPH, type: "article", title: TITLE, url: "/commission-airbnb" },
 };
@@ -33,28 +31,33 @@ export default function CommissionAirbnb() {
       }}
     >
       <p className="alm-article-lede">
-        En 2026, Airbnb prélève <strong>15,5 % du prix de chaque séjour</strong> à la plupart des hôtes : ce sont les « frais
-        uniques », déduits de votre versement. Sur un séjour de 666 €, l&apos;hôte reçoit 562,77 € et Airbnb garde
-        103,23 €. L&apos;ancien modèle, 3 % pour l&apos;hôte et 14,1 à 16,5 % pour le voyageur, est en train de disparaître.
+        Avec les frais uniques, la plupart des hôtes paient <strong>15,5 % de commission à Airbnb</strong>.
+        Pour 666 € de nuits et de ménage, cela représente 103,23 € de frais et 562,77 € pour le propriétaire,
+        hors taxes et autres ajustements. <a href="#simulateur">Simulez les frais sur votre séjour</a>.
       </p>
 
-      <h2>Ce que prend Airbnb en 2026</h2>
+      <h2>Où trouver vos frais Airbnb en tant qu’hôte ?</h2>
       <p>
-        Airbnb a deux structures de frais pour les logements. Selon <a href={AIRBNB_FEES}>sa page d&apos;aide officielle</a>,
-        tous les hôtes passent progressivement aux frais uniques, et ce passage est définitif pour votre compte.
+        Sur ordinateur, ouvrez le menu Airbnb, puis « Revenus ». Retrouvez une transaction passée ou à venir
+        avec le code de confirmation. Ouvrez-la et relevez les frais de service Airbnb.
+        Divisez ce montant par le prix des nuits et des prestations facturées, ménage compris, hors taxes,
+        puis multipliez par 100. Utilisez ce taux dans le simulateur.
+      </p>
+      <p>
+        Selon <a href={AIRBNB_FEES}>l’aide officielle Airbnb</a>, une réservation effectuée avant le passage aux
+        frais uniques conserve les frais partagés, même si le séjour a lieu après le changement.
+        La date de réservation explique donc pourquoi deux versements du même mois peuvent avoir des taux différents.
       </p>
       <table className="alm-article-table">
         <caption>Les deux modèles de frais Airbnb pour les logements</caption>
         <thead><tr><th scope="col">Modèle</th><th scope="col">Payé par l&apos;hôte</th><th scope="col">Payé par le voyageur</th></tr></thead>
         <tbody>
-          <tr><th scope="row">Frais uniques (le cas général)</th><td>15,5 % pour la plupart des hôtes (14 à 16 % pour les autres)</td><td>0 %</td></tr>
-          <tr><th scope="row">Frais partagés (en voie de suppression)</th><td>3 %</td><td>14,1 à 16,5 %</td></tr>
+          <tr><th scope="row">Frais uniques (le cas général)</th><td>15,5 % le plus souvent</td><td>0 %</td></tr>
+          <tr><th scope="row">Frais partagés</th><td>3 % le plus souvent</td><td>14,1 à 16,5 %</td></tr>
         </tbody>
       </table>
       <p>
-        Les frais uniques sont aussi obligatoires pour les hôtes qui passent par un logiciel de gestion connecté à Airbnb.
-        Le pourcentage s&apos;applique au prix des nuits et aux frais que vous facturez (ménage, par exemple), hors taxes.
-        La TVA est comprise dans les frais affichés.
+        La TVA, lorsqu’elle s’applique, est incluse dans les frais affichés.
       </p>
 
       <h3>Exemple : un séjour de trois nuits à 666 €</h3>
@@ -86,8 +89,7 @@ export default function CommissionAirbnb() {
 
       <h2 id="simulateur">Calculez ce que la commission vous coûte</h2>
       <p>
-        Entrez le prix moyen de vos séjours et la commission de votre plateforme (15,5 % pour Airbnb). Le simulateur montre ce
-        que chaque séjour réservé en direct vous laisse, et combien il en faut pour payer un site DirectLoc.
+        Sur un séjour à 666 €, avec 15,5 % de commission évitée, 2 % de frais de paiement supplémentaires et aucune remise, il reste 89,91 € pour couvrir l’abonnement. Remplacez ces hypothèses par vos montants.
       </p>
       <Bareme defaultRate="15.5" />
 
@@ -108,20 +110,20 @@ export default function CommissionAirbnb() {
       <h2>Ce qu&apos;il faut pour réserver en direct</h2>
       <ul>
         <li><strong>Un site à votre nom</strong>, avec vos photos, vos chambres et vos prix.</li>
-        <li><strong>Des calendriers synchronisés</strong> : les dates prises sur Airbnb et Booking sont importées par iCal, pour ne pas louer deux fois les mêmes nuits.</li>
+        <li><Link href={CALENDRIERS.path}>Des calendriers Airbnb et Booking synchronisés</Link> par iCal, avec un délai entre deux mises à jour.</li>
         <li><strong>Le paiement en ligne</strong>, avec un acompte à la réservation si vous le souhaitez.</li>
         <li><strong>Vos conditions</strong> : annulation, arrivée, règlement intérieur, affichés avant le paiement.</li>
       </ul>
       <p>
         C&apos;est ce que fait <Link href="/">DirectLoc</Link> : un site de réservation à votre nom, sans commission, à partir de
-        39 € par mois. Les frais de carte bancaire (Stripe) s&apos;appliquent sur chaque paiement.
+        39 € par mois. Les frais de carte bancaire (Stripe) s&apos;appliquent sur chaque paiement. Découvrez <Link href={GITE.path}>comment confirmer une réservation en direct pour votre gîte</Link>.
       </p>
 
       <h2>Questions fréquentes</h2>
       <h3>Combien Airbnb prend-il de commission ?</h3>
       <p>15,5 % du prix du séjour pour la plupart des hôtes, avec les frais uniques. Avec l&apos;ancien modèle partagé : 3 % pour l&apos;hôte, et 14,1 à 16,5 % payés par le voyageur.</p>
       <h3>Qui paie les frais Airbnb, l&apos;hôte ou le voyageur ?</h3>
-      <p>Avec les frais uniques, l&apos;hôte paie tout. Avec les frais partagés, les deux paient. Les frais partagés sont progressivement supprimés.</p>
+      <p>Avec les frais uniques, l&apos;hôte paie tout. Avec les frais partagés, les deux paient. Vérifiez la date de réservation et le détail du versement.</p>
       <h3>Peut-on éviter les frais de service Airbnb ?</h3>
       <p>Pas sur Airbnb. Sur une réservation faite en direct, sur votre propre site, il n&apos;y a ni frais Airbnb ni frais voyageur. Il reste seulement les frais de carte bancaire.</p>
     </ArticleShell>

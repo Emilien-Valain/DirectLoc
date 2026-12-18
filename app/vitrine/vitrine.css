@@ -163,7 +163,9 @@
 /* Barème */
 .alm-bareme { margin-top: 20px; max-width: 860px; }
 .alm-bareme label { display: block; font: 700 14px var(--ui); letter-spacing: 0.08em; text-transform: uppercase; }
-.alm-estimate-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 16px; }
+.alm-estimate-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+@media (max-width: 760px) { .alm-estimate-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 480px) { .alm-estimate-fields { grid-template-columns: 1fr; } }
 .alm-estimate-fields label { display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
 .alm-estimate-fields input { width: 100%; padding: 8px 12px; border: 1px solid var(--rule); border-bottom: 2px solid var(--ink); background: var(--leaf-tint); color: var(--ink); font: 700 24px/1.3 var(--ui); }
 .alm-bareme table { width: 100%; margin-top: 18px; border-collapse: collapse; }

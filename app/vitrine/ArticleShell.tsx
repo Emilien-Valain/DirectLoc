@@ -42,8 +42,8 @@ export async function ArticleShell({ path, title, updated, pageLd, children }: P
       </main>
       <footer className="alm-back">
         <div className="alm-back-copy">
-          <h2>Une question sur votre cas ?</h2>
-          <p>Laissez votre numéro : c&apos;est Emilien qui rappelle. Ou regardez à quoi ressemble un site DirectLoc.</p>
+          <h2>Et pour votre hébergement ?</h2>
+          <p>Prenez une demande récente, sans les coordonnées du voyageur. En 15 minutes avec Émilien, refaites le parcours des dates au paiement et repérez les étapes que vous aimeriez simplifier.</p>
           <p className="alm-links">
             <a href="/site-demo" className="alm-try" data-cta="site_demo" data-placement="article">Voir le site de réservation de démonstration</a>
             <Link href="/" className="alm-try">Retour à l&apos;accueil</Link>
