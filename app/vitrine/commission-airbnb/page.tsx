@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArticleShell } from "../ArticleShell";
 import { Bareme } from "../Bareme";
-import { CALENDRIERS, COMMISSION, GITE, OPEN_GRAPH } from "../site";
+import { BOOKING, CALENDRIERS, COMMISSION, GITE, OPEN_GRAPH } from "../site";
 
 const { title: TITLE, updated: UPDATED } = COMMISSION;
 const AIRBNB_FEES = "https://www.airbnb.fr/help/article/1857";
@@ -77,14 +77,8 @@ export default function CommissionAirbnb() {
 
       <h2>Et Booking ?</h2>
       <p>
-        Booking.com ne publie pas de taux unique. Selon <a href={BOOKING_FEES}>son aide aux partenaires</a>, la commission
-        est un pourcentage fixe inscrit dans votre contrat (l&apos;« Accord Hébergement ») et dépend du pays et du type
-        d&apos;hébergement. Elle s&apos;applique au montant total de la réservation, frais de ménage compris, après le
-        départ du client. La taxe de séjour n&apos;est pas commissionnée.
-      </p>
-      <p>
-        Les programmes « Partenaire Préféré » et « Accélérateur de visibilité » augmentent ce pourcentage. En pratique, les
-        hébergeurs indiquent souvent 15 à 18 % (étude Toploc 2026). Sur le séjour de 666 €, cela fait 99,90 à 119,88 €.
+        Booking.com ne publie pas de taux unique : <a href={BOOKING_FEES}>la commission est fixée dans votre contrat</a>,
+        et les hébergeurs indiquent souvent 15 à 18 %. Détail, base de calcul et exemple chiffré : <Link href={BOOKING.path}>la commission Booking en 2026</Link>.
       </p>
 
       <h2 id="simulateur">Calculez ce que la commission vous coûte</h2>

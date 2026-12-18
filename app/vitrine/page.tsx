@@ -6,7 +6,7 @@ import { CalendarFigure } from "./CalendarFigure";
 import { Bareme } from "./Bareme";
 import type { Metadata } from "next";
 import JsonLd from "@/components/public/JsonLd";
-import { CALENDRIERS, COMMISSION, GITE, GUIDES, vitrineGraph, vitrineOrigin } from "./site";
+import { BOOKING, CALENDRIERS, COMMISSION, GITE, GUIDES, vitrineGraph, vitrineOrigin } from "./site";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
 
@@ -177,6 +177,7 @@ export default async function VitrinePage() {
         <p className="alm-links">
           <a className="alm-link" href="#rappel" data-cta="rappel" data-placement="simulateur">Être rappelé pour faire le calcul</a>
           <Link href={COMMISSION.path} className="alm-link">Retrouver ma commission Airbnb</Link>
+          <Link href={BOOKING.path} className="alm-link">Retrouver ma commission Booking</Link>
         </p>
       </section>
 

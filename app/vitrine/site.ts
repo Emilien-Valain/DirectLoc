@@ -38,6 +38,11 @@ export const COMMISSION = {
   title: "Commission Airbnb en 2026 : quels frais pour l’hôte ?",
   updated: "2026-12-18",
 } as const;
+export const BOOKING = {
+  path: "/commission-booking",
+  title: "Commission Booking en 2026 : combien paie un propriétaire ?",
+  updated: "2026-12-18",
+} as const;
 export const CALENDRIERS = {
   path: "/synchroniser-calendriers-airbnb-booking",
   title: "Comment synchroniser les calendriers Airbnb et Booking ?",
@@ -48,7 +53,7 @@ export const ABOUT = {
   title: "À propos : qui est derrière DirectLoc",
   updated: "2026-12-18",
 } as const;
-export const GUIDES = [GITE, COMMISSION, CALENDRIERS, ABOUT] as const;
+export const GUIDES = [GITE, COMMISSION, BOOKING, CALENDRIERS, ABOUT] as const;
 
 /** Origine publique de la vitrine, lue sur la requête (le port compte en dev et en test). */
 export async function vitrineOrigin(): Promise<string> {

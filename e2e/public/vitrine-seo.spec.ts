@@ -8,7 +8,7 @@ import { mailBody } from "../helpers/mail-body";
  */
 
 const VITRINE = "http://directloc.localhost:3001";
-const PAGES = ["/", "/reservation-directe-gite", "/synchroniser-calendriers-airbnb-booking", "/commission-airbnb", "/a-propos", "/mentions-legales"] as const;
+const PAGES = ["/", "/reservation-directe-gite", "/synchroniser-calendriers-airbnb-booking", "/commission-airbnb", "/commission-booking", "/a-propos", "/mentions-legales"] as const;
 
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "10.10.0.44" } });
 
@@ -79,6 +79,46 @@ test.describe("Vitrine — référencement", () => {
     await expect(page.locator(".alm-verdict")).toContainText("ne se rembourse pas");
     await rate.fill("150");
     await expect(page.locator(".alm-verdict")).toContainText("entre 0 et 100");
+  });
+
+  test("/commission-booking : réponse chiffrée d'entrée, sources Booking et Stripe, Article signé", async ({ page }) => {
+    await page.goto(`${VITRINE}/commission-booking`);
+    const lede = page.locator(".alm-article-lede");
+    for (const s of ["15 à 18 %", "119,88 €", "546,12 €", "655,76 €"]) await expect(lede).toContainText(s);
+    for (const url of [
+      "https://partner.booking.com/fr/aide/commission-factures-et-taxes/factures/comprendre-votre-commission",
+      "https://stripe.com/fr/pricing",
+    ]) await expect(page.locator(`a[href="${url}"]`).first()).toBeVisible();
+    // L'exemple : 666 € à 18 %, avec Genius (-10 % payé par l'hôte), en direct après 1,5 % + 0,25 € de carte.
+    const example = page.locator("table", { has: page.locator("caption", { hasText: "séjour de 666 €" }) });
+    for (const s of ["546,12 €", "599,40 €", "107,89 €", "491,51 €", "10,24 €", "655,76 €"]) await expect(example).toContainText(s);
+    await expect(page.locator("main")).not.toContainText(/\[\?\]|NEED|TODO|lorem/i);
+    const article = (await graph(page)).find((n) => n["@type"] === "Article")!;
+    expect(article.author).toEqual({ "@id": `${VITRINE}/a-propos#emilien` });
+    expect(article.url).toBe(`${VITRINE}/commission-booking`);
+    expect(article.citation).toContain("https://stripe.com/fr/pricing");
+  });
+
+  test("/commission-booking : le simulateur part de 18 % et refuse un taux hors bornes", async ({ page }) => {
+    await page.goto(`${VITRINE}/commission-booking`);
+    const rate = page.getByLabel("Commission de votre plateforme (%)");
+    await expect(rate).toHaveValue("18");
+    await expect(page.locator(".alm-verdict")).toContainText("119,88");
+    await expect(page.locator(".alm-verdict")).toContainText("106,56");
+    await rate.fill("-1");
+    await expect(page.locator(".alm-verdict")).toContainText("entre 0 et 100");
+    await rate.fill("2");
+    await expect(page.locator(".alm-verdict")).toContainText("ne se rembourse pas");
+  });
+
+  test("Airbnb ↔ Booking : chaque page de commission renvoie vers l'autre, l'accueil vers les deux", async ({ page }) => {
+    await page.goto(VITRINE);
+    await page.getByRole("link", { name: "Retrouver ma commission Booking" }).click();
+    await expect(page).toHaveURL(`${VITRINE}/commission-booking`);
+    await page.locator("main").getByRole("link", { name: "la commission Airbnb en 2026" }).click();
+    await expect(page).toHaveURL(`${VITRINE}/commission-airbnb`);
+    await page.locator("main").getByRole("link", { name: "la commission Booking en 2026" }).click();
+    await expect(page).toHaveURL(`${VITRINE}/commission-booking`);
   });
 
   test("le simulateur reproduit le diagnostic de deux gîtes, y compris les remises", async ({ page }) => {
@@ -152,12 +192,12 @@ test.describe("Vitrine — référencement", () => {
 
   test("sitemap : accueil et pages éditoriales, jamais de chambre d'hôtel", async ({ request }) => {
     const body = await (await request.get(`${VITRINE}/sitemap.xml`)).text();
-    for (const path of ["/reservation-directe-gite", "/synchroniser-calendriers-airbnb-booking", "/commission-airbnb", "/a-propos"]) expect(body).toContain(`<loc>${VITRINE}${path}</loc>`);
+    for (const path of ["/reservation-directe-gite", "/synchroniser-calendriers-airbnb-booking", "/commission-airbnb", "/commission-booking", "/a-propos"]) expect(body).toContain(`<loc>${VITRINE}${path}</loc>`);
     expect(body).not.toContain("/chambres/");
   });
 
   test("ces chemins sur un domaine d'hôtel ne servent pas la vitrine", async ({ request }) => {
-    for (const path of ["/reservation-directe-gite", "/synchroniser-calendriers-airbnb-booking", "/commission-airbnb", "/a-propos", "/og"]) {
+    for (const path of ["/reservation-directe-gite", "/synchroniser-calendriers-airbnb-booking", "/commission-airbnb", "/commission-booking", "/a-propos", "/og"]) {
       expect((await request.get(path)).status()).toBe(404);
     }
   });
