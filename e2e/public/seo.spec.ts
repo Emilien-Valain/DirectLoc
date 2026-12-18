@@ -45,6 +45,7 @@ test.describe("SEO — métadonnées des pages publiques", () => {
   test("page Puy du Fou réservée à Appart Alma → 404 sur les autres sites", async ({ request }) => {
     expect((await request.get("/puy-du-fou")).status()).toBe(404);
     expect(await (await request.get("/sitemap.xml")).text()).not.toContain("/puy-du-fou");
+    expect(await (await request.get("/")).text()).not.toContain('href="/puy-du-fou"');
   });
 
   test("robots.txt laisse les photos lisibles malgré Disallow: /api/", async ({ request }) => {
@@ -189,6 +190,10 @@ test("Appart Alma sur mobile — comparer, vérifier le prix et retrouver la fic
     await expect(row.getByRole("link")).toHaveAttribute("href", "/chambres/appt-famille-test");
     await expect(page.locator(".alma-pdf-list")).toContainText("ne sont pas acceptés");
     await checkWidth();
+    // Lien permanent : pied de page (et menu mobile), pas seulement sous la recherche.
+    await expect(page.getByTestId("footer-legal").getByRole("link", { name: "Dormir près du Puy du Fou" })).toHaveAttribute("href", "/puy-du-fou");
+    await page.getByRole("button", { name: "Ouvrir le menu" }).click();
+    await expect(page.locator("#s-menu-panel").getByRole("link", { name: "Puy du Fou" })).toHaveAttribute("href", "/puy-du-fou");
     const sitemap = await page.request.get("/sitemap.xml");
     expect(await sitemap.text()).toContain("https://appart-alma.fr/puy-du-fou");
   } finally {

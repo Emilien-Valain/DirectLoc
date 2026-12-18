@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { cap, type Vocabulary } from "@/lib/vocabulary";
 
+export type ExtraLink = { href: string; label: string };
+
 /** Menu mobile commun aux templates (stylé par la feuille du template). */
-export default function SiteMenu({ showLocation, showStory = false, vocab }: { vocab: Vocabulary; showLocation: boolean; showStory?: boolean }) {
+export default function SiteMenu({ showLocation, showStory = false, vocab, extra }: { vocab: Vocabulary; showLocation: boolean; showStory?: boolean; extra?: ExtraLink }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -57,6 +59,11 @@ export default function SiteMenu({ showLocation, showStory = false, vocab }: { v
           {showStory && (
             <Link href="/#la-maison" onClick={close} className="s-nav-link">
               {cap(vocab.place.the)}
+            </Link>
+          )}
+          {extra && (
+            <Link href={extra.href} onClick={close} className="s-nav-link">
+              {extra.label}
             </Link>
           )}
           {showLocation && (

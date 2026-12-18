@@ -3,7 +3,7 @@ import Link from "next/link";
 import Image from "next/image";
 import type { Tenant, TenantConfig } from "@/lib/tenant-context";
 import Search from "@/components/public/Search";
-import SiteMenu from "@/components/public/SiteMenu";
+import SiteMenu, { type ExtraLink } from "@/components/public/SiteMenu";
 import RoomGallery from "@/components/public/RoomGallery";
 import RoomDates from "@/components/public/RoomDates";
 import { formatEuros } from "@/lib/utils";
@@ -36,15 +36,17 @@ export function CarnetHeader({
   config,
   showLocation,
   vocab,
+  extra,
 }: {
   name: string;
   config: TenantConfig;
   showLocation: boolean;
   vocab: Vocabulary;
+  extra?: ExtraLink;
 }) {
   return (
     <header className="s-header c-header">
-      <SiteMenu vocab={vocab} showLocation={showLocation} showStory={hasStory(config)} />
+      <SiteMenu vocab={vocab} showLocation={showLocation} showStory={hasStory(config)} extra={extra} />
       <nav className="c-nav" aria-label="Navigation principale">
         <Link href="/chambres" className="c-nav-link">
           {cap(vocab.unit.many)}
@@ -52,6 +54,11 @@ export function CarnetHeader({
         {hasStory(config) && (
           <Link href="/#la-maison" className="c-nav-link">
             {cap(vocab.place.the)}
+          </Link>
+        )}
+        {extra && (
+          <Link href={extra.href} className="c-nav-link">
+            {extra.label}
           </Link>
         )}
         {showLocation && (

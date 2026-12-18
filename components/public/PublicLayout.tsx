@@ -12,6 +12,7 @@ import Analytics from "@/components/Analytics";
 import { isDemoSlug } from "@/lib/demo";
 import { LEGAL_DOC_KINDS, LEGAL_PAGES } from "@/lib/legal-documents";
 import { initials } from "@/lib/place";
+import { PUY_DU_FOU_PATH, stayCopy } from "@/lib/stay-copy";
 import { siteTemplate } from "@/lib/site-templates";
 import "@/components/public/site.css";
 import "@/components/public/templates/plaque.css";
@@ -79,6 +80,8 @@ function SiteShell({
 }) {
   const world = siteTemplate(config);
   const showLocation = hasLocation(config);
+  // Appart Alma : page « Dormir près du Puy du Fou » dans le menu et le pied de page.
+  const guide = stayCopy(tenant, []).alma ? { href: PUY_DU_FOU_PATH, label: "Puy du Fou" } : undefined;
   const vars = {
     "--color-primary": config.primaryColor ?? world.primary,
     "--color-secondary": config.secondaryColor ?? world.secondary,
@@ -93,7 +96,7 @@ function SiteShell({
         </p>
       )}
       {world.tpl === "carnet" ? (
-        <CarnetHeader name={tenant.name} config={config} showLocation={showLocation} vocab={vocab} />
+        <CarnetHeader name={tenant.name} config={config} showLocation={showLocation} vocab={vocab} extra={guide} />
       ) : world.tpl === "guide" ? (
         <GuideHeader name={tenant.name} config={config} showLocation={showLocation} vocab={vocab} />
       ) : world.tpl === "defilant" ? (
@@ -147,6 +150,11 @@ function SiteShell({
         </div>
         <nav className="s-footer-legal" aria-label="Informations légales" data-testid="footer-legal">
           <ul>
+            {guide && (
+              <li>
+                <Link href={guide.href}>Dormir près du Puy du Fou</Link>
+              </li>
+            )}
             {LEGAL_DOC_KINDS.map((k) => (
               <li key={k}>
                 <Link href={LEGAL_PAGES[k].path}>{LEGAL_PAGES[k].title}</Link>
