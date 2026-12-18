@@ -1,4 +1,4 @@
-import { almaBeds, unitName } from "@/lib/stay-copy";
+import { almaBeds, PUY_DU_FOU_PATH, unitName } from "@/lib/stay-copy";
 import Search from "./Search";
 import type { Unit as Word } from "@/lib/vocabulary";
 
@@ -16,7 +16,8 @@ export default function AlmaGuide({ rooms, unit }: { rooms: Unit[]; unit: Word }
         <h2 className="s-h2" id="alma-guide-title">Où dormir en famille près du Puy du Fou ?</h2>
         <p className="s-prose">
           À 15 minutes en voiture du parc, les logements d’Appart Alma se distinguent surtout par la disposition des lits.
-          Les draps et les serviettes sont en option.
+          Les draps et les serviettes sont en option.{" "}
+          <a href={PUY_DU_FOU_PATH} data-cta="puy_du_fou_guide" data-placement="bed_guide">Trajet, groupes et stationnement</a>.
         </p>
         <dl>
           {choices.map(({ kind, min, label, hint }) => {

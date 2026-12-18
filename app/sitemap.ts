@@ -1,3 +1,4 @@
+import { PUY_DU_FOU_PATH, stayCopy } from "@/lib/stay-copy";
 import type { MetadataRoute } from "next";
 import { headers } from "next/headers";
 import { eq, and } from "drizzle-orm";
@@ -53,6 +54,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     },
   ];
+
+  if (stayCopy(tenant, []).alma) {
+    entries.push({ url: `${baseUrl}${PUY_DU_FOU_PATH}`, changeFrequency: "monthly", priority: 0.8 });
+  }
 
   for (const room of activeRooms) {
     const photos = (room.photos as Photo[]) ?? [];

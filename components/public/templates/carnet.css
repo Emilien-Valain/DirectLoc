@@ -147,6 +147,7 @@
 [data-tpl="carnet"] .c-place-rule { flex: 1; height: 1px; background: var(--c-rule); }
 [data-tpl="carnet"] .c-title { font-size: clamp(3.5rem, 10.3vw, 8.25rem); line-height: 0.88; letter-spacing: -0.025em; text-wrap: balance; }
 [data-tpl="carnet"] .c-title em { display: block; font-style: italic; color: var(--c-accent); }
+[data-tpl="carnet"] .c-title-sub { display: block; margin-top: 1.1rem; font-size: clamp(1.15rem, 2.4vw, 1.6rem); line-height: 1.25; letter-spacing: 0; text-wrap: balance; }
 [data-tpl="carnet"] .c-hero-figure { margin: 0; display: flex; flex-direction: column; gap: 8px; }
 [data-tpl="carnet"] .c-hero-photo { position: relative; height: clamp(260px, 33vw, 440px); overflow: hidden; background: var(--c-hover); }
 @media (max-width: 639px) {
@@ -567,9 +568,29 @@
 .alma-links { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
 .alma-links a, .alma-compare { padding-block: .5rem; color: var(--s-accent-ink); text-underline-offset: .22em; }
 .alma-compare { display: inline-block; line-height: 1.45; }
+.alma-compare + .alma-compare { display: block; }
 .alma-summary { margin: 1rem 0 0; color: var(--s-ink-soft); line-height: 1.5; }
 @media (min-width: 960px) {
   .alma-guide { grid-template-columns: minmax(0, 1fr) 360px; gap: 4rem; }
+}
+/* Page « Dormir près du Puy du Fou » (Alma). */
+.alma-pdf-lead { font-size: 1.15rem; max-width: 46rem; }
+.alma-pdf .alma-guide .s-h2 { margin-top: 2.25rem; }
+.alma-pdf-list { padding-left: 1.1rem; }
+.alma-pdf-list li { margin-block: .4rem; line-height: 1.5; }
+.alma-pdf-checked { color: var(--s-ink-soft); font-size: .9rem; }
+.alma-table { width: 100%; border-collapse: collapse; margin-block: 1rem 1.5rem; font-size: .95rem; }
+.alma-table caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.alma-table :is(th, td) { padding: .6rem .5rem; border-top: 1px solid var(--s-line); text-align: left; vertical-align: top; line-height: 1.4; }
+.alma-table thead th { border-top: 0; font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--s-ink-soft); }
+.alma-table tbody th a { color: var(--s-accent-ink); text-underline-offset: .22em; }
+.alma-table td:nth-child(2), .alma-table td:last-child { white-space: nowrap; }
+@media (max-width: 640px) {
+  .alma-table thead { display: none; }
+  .alma-table tr { display: grid; grid-template-columns: 1fr auto; column-gap: 1rem; border-top: 1px solid var(--s-line); padding-block: .5rem; }
+  .alma-table :is(th, td) { border: 0; padding: .15rem 0; }
+  .alma-table td:nth-child(2)::after { content: " pers."; }
+  .alma-table td:nth-child(3) { grid-column: 1 / -1; white-space: normal; }
 }
 .alma-beds:not(:empty) { display: block; margin-block: .25rem; }
 [data-tpl="carnet"] .c-book:has(.alma-beds) .s-search-room {

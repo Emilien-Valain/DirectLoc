@@ -22,9 +22,14 @@ export function stayCopy(host: Host, rooms: Unit[]) {
     : city && rooms.length ? `${host.name} – ${kind}${where}` : `${host.name} — réservation en direct`;
   const intro = alma ? `Appart Alma${where}, à 15 min en voiture du Puy du Fou.`
     : `${host.name}${where}.`;
-  return { alma, vocab, where, city, kind, heading, title, capacity,
+  // Accroche de la requête visée, dans le h1 sous le nom (le nom seul ne dit rien à Google).
+  const headline = alma ? "Studios et appartements à 15 min du Puy du Fou" : undefined;
+  return { alma, vocab, where, city, kind, heading, headline, title, capacity,
     description: intro + capacity + " Consultez les photos, les tarifs et les disponibilités. Réservez en direct." };
 }
+
+/** Page « Dormir près du Puy du Fou », servie seulement sur appart-alma.fr. */
+export const PUY_DU_FOU_PATH = "/puy-du-fou";
 
 export function unitName(name: string) {
   return name.replace(/^appt\b\.?/i, "Appartement").replace(/^studio\b/i, "Studio");

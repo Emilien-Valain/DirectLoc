@@ -1,4 +1,4 @@
-import { almaBeds, stayCopy, unitName } from "@/lib/stay-copy";
+import { almaBeds, PUY_DU_FOU_PATH, stayCopy, unitName } from "@/lib/stay-copy";
 import Link from "next/link";
 import Image from "next/image";
 import type { Tenant, TenantConfig } from "@/lib/tenant-context";
@@ -174,6 +174,7 @@ export function CarnetHome({
                 <em>{line2}</em>
               </>
             )}
+            {copy.headline && <span className="c-title-sub"> {copy.headline}</span>}
           </h1>
           {photo && (
             <figure className="c-hero-figure">
@@ -189,6 +190,11 @@ export function CarnetHome({
           {copy.alma && totalRooms > 0 && (
             <Link href="/chambres#couchages" className="alma-compare" data-cta="compare_beds" data-placement="home">
               En famille ? Comparer les couchages →
+            </Link>
+          )}
+          {copy.alma && (
+            <Link href={PUY_DU_FOU_PATH} className="alma-compare" data-cta="puy_du_fou_guide" data-placement="home">
+              Trajet, groupes, parking : dormir près du Puy du Fou →
             </Link>
           )}
         </aside>
@@ -223,7 +229,7 @@ export function CarnetHome({
         <section className="c-wrap c-rooms" id="chambres" aria-labelledby="c-rooms-title">
           <div className="c-head">
             <h2 id="c-rooms-title" className="s-h2">
-              {copy.alma ? "Studios et appartements à 15 min du Puy du Fou" : copy.heading}
+              {copy.heading}
             </h2>
             <p className="c-label">{roomsInWords(totalRooms, unit)}</p>
           </div>
@@ -399,7 +405,7 @@ export function CarnetRoom({
         </h1>
         {alma && (
           <p className="alma-summary">
-            Saint-Laurent-sur-Sèvre, à 15 min en voiture du Puy du Fou.{" "}
+            Saint-Laurent-sur-Sèvre, à <Link href={PUY_DU_FOU_PATH}>15 min en voiture du Puy du Fou</Link>.{" "}
             {almaBeds(room.description)?.text}
           </p>
         )}

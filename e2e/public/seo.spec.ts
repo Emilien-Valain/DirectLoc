@@ -42,6 +42,11 @@ test.describe("SEO — métadonnées des pages publiques", () => {
     expect((await request.get("/chambres/chambre-rival-test")).status()).toBe(404);
   });
 
+  test("page Puy du Fou réservée à Appart Alma → 404 sur les autres sites", async ({ request }) => {
+    expect((await request.get("/puy-du-fou")).status()).toBe(404);
+    expect(await (await request.get("/sitemap.xml")).text()).not.toContain("/puy-du-fou");
+  });
+
   test("robots.txt laisse les photos lisibles malgré Disallow: /api/", async ({ request }) => {
     const body = await (await request.get("/robots.txt")).text();
     expect(body).toContain("Allow: /api/uploads/");
@@ -169,6 +174,23 @@ test("Appart Alma sur mobile — comparer, vérifier le prix et retrouver la fic
     await expect(page.locator(".alma-summary")).toContainText("15 min en voiture");
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://appart-alma.fr/chambres/appt-famille-test");
     await checkWidth();
+
+    // Accueil : la requête visée est dans le h1, pas seulement le nom.
+    await page.goto("/");
+    await expect(page.locator("h1")).toContainText("Studios et appartements à 15 min du Puy du Fou");
+    // Page « Dormir près du Puy du Fou » : liée depuis l'accueil, dans le sitemap, logements à jour.
+    await page.locator('[data-cta="puy_du_fou_guide"]').click();
+    await expect(page).toHaveURL(/\/puy-du-fou$/);
+    await expect(page).toHaveTitle(/Dormir près du Puy du Fou/);
+    await expect(page.locator("h1")).toHaveText("Dormir près du Puy du Fou, à 15 minutes du parc");
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", "https://appart-alma.fr/puy-du-fou");
+    const row = page.locator(".alma-table tr").filter({ hasText: "N°42" });
+    await expect(row).toContainText("chambre fermée");
+    await expect(row.getByRole("link")).toHaveAttribute("href", "/chambres/appt-famille-test");
+    await expect(page.locator(".alma-pdf-list")).toContainText("ne sont pas acceptés");
+    await checkWidth();
+    const sitemap = await page.request.get("/sitemap.xml");
+    expect(await sitemap.text()).toContain("https://appart-alma.fr/puy-du-fou");
   } finally {
     await db.update(tenants).set({ domain: tenant.domain, config: tenant.config }).where(eq(tenants.id, tenant.id));
     await db.delete(rooms).where(eq(rooms.id, unit.id));
