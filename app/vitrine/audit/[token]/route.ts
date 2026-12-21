@@ -1,4 +1,4 @@
-import { renderAudit } from "@/lib/audit-view";
+import { contactBlock, renderAudit } from "@/lib/audit-view";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -14,6 +14,11 @@ const fields = z.object({
   observation: z.string().min(5).max(700),
   actions: z.array(z.string().trim().min(5).max(900)).min(1).max(5),
   example: z.string().max(800),
+  author: z.object({
+    name: z.string().trim().min(1).max(80),
+    email: z.email().max(254),
+    phone: z.string().trim().max(40),
+  }).strict().optional(),
   report: z.object({
     shots: z.array(z.object({
       jpeg: z.string().max(220000).base64().startsWith("/9j/"),
@@ -110,6 +115,6 @@ export async function GET(_request: Request, ctx: Context) {
   <h2>Ce que vous pouvez essayer dès maintenant</h2><ol>${data.actions.map(a => "<li>" + esc(a) + "</li>").join("")}</ol>
   ${data.example ? "<h2>Un exemple à adapter</h2><blockquote>" + esc(data.example) + "</blockquote>" : ""}
   <footer><p>Ce diagnostic gratuit porte sur les pages publiques consultées, sans test de paiement. Vous pouvez appliquer ces conseils avec vos outils actuels.</p>
-  <p>Émilien Valain · Les Herbiers</p><a href="/#rappel">En discuter avec Émilien</a></footer></main></body></html>`;
+  ${contactBlock(data.author, esc)}</footer></main></body></html>`;
   return new Response(html, { headers: { ...headers, "Content-Type": "text/html; charset=utf-8" } });
 }

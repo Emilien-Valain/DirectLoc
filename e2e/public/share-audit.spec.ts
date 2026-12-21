@@ -51,8 +51,29 @@ test("Diagnostic enrichi, données publiques strictes, maquette et seuil net", a
     await expect(page.locator("#trial")).toContainText("Gîte B");
     await page.locator("#show").click();
     await expect(page.locator("#trial")).toContainText("300 €");
+    await expect(page.locator("a.cta")).toHaveText("En discuter avec Émilien");
     await page.setViewportSize({ width: 360, height: 780 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+  } finally {
+    expect((await request.delete(url, { headers })).status()).toBe(204);
+  }
+});
+
+test("Diagnostic signé par son auteur", async ({ request, page }) => {
+  const url = "http://directloc.localhost:3001/audit/" + randomBytes(24).toString("hex");
+  const headers = { Authorization: "Bearer " + process.env.AUDIT_PUBLISH_KEY };
+  const report = { shots: [], choices: ["Gîte"], seo: ["Titre"], scenario: "S", caseText: "C", assumption: "A", price: 300, units: 1 };
+  const data = { name: "Les Gîtes", town: "Test", source: "https://example.org/", date: "2026-12-21",
+    observation: "Des dates à consulter.", actions: ["Choisir les dates."], example: "", report,
+    author: { name: "Léonie Valain", email: "leonie@example.org", phone: "06 00 00 00 00" } };
+  expect((await request.put(url, { headers, data: { ...data, author: { ...data.author, email: "pas-un-email" } } })).status()).toBe(400);
+  expect((await request.put(url, { headers, data: { ...data, author: { ...data.author, role: "x" } } })).status()).toBe(400);
+  expect((await request.put(url, { data, headers })).status()).toBe(201);
+  try {
+    await page.goto(url);
+    await expect(page.locator("a.cta")).toHaveText("En discuter avec Léonie");
+    await expect(page.locator("a.cta")).toHaveAttribute("href", "mailto:leonie@example.org");
+    await expect(page.locator("footer")).toContainText("Léonie Valain · DirectLoc · 06 00 00 00 00");
   } finally {
     expect((await request.delete(url, { headers })).status()).toBe(204);
   }

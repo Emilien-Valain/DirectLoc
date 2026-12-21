@@ -2,12 +2,24 @@
 type Diagnostic = {
   name: string; town: string; source: string; date: string; observation: string;
   actions: string[]; example: string;
+  author?: Author;
   report: {
     shots: { jpeg: string; caption: string }[];
     seo: string[]; choices: string[]; scenario: string; caseText: string;
     units: number; price: number; assumption: string;
   };
 };
+
+export type Author = { name: string; email: string; phone: string };
+
+// Bouton et signature : l’auteur de l’audit, sinon Émilien et le formulaire de rappel.
+export function contactBlock(author: Author | undefined, esc: (x: string) => string) {
+  if (!author) return `<a class="cta" href="https://directloc.app/#rappel" rel="noreferrer">En discuter avec Émilien</a>
+<p>Émilien Valain · Les Herbiers</p>`;
+  const first = author.name.split(" ")[0];
+  return `<a class="cta" href="mailto:${esc(author.email)}" rel="noreferrer">En discuter avec ${esc(first)}</a>
+<p>${esc(author.name)} · DirectLoc${author.phone ? " · " + esc(author.phone) : ""}</p>`;
+}
 
 export function renderAudit(data: Diagnostic, nonce: string) {
   const esc = (x: string) => x.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"',"&quot;");
@@ -80,8 +92,7 @@ ${input("count","Séjours transférables par an",10,100000,0,"1")}
 <p><small>Estimation annuelle avant fiscalité, hors temps de gestion. DirectLoc coûte 39 € par mois pour un logement, 69 € pour deux à cinq, 119 € pour six puis 8 € par logement supplémentaire. <a href="https://directloc.app/#tarifs" rel="noreferrer">Voir les tarifs</a></small></p></section>
 <footer><h2>Où perdez-vous le plus de temps ?</h2>
 <p>Si la vérification des dates ou le suivi des règlements vous prennent du temps, je peux vous montrer comment nous les gérons à Saint-Laurent-sur-Sèvre. Vous pouvez aussi simplement répondre à mon e-mail.</p>
-<a class="cta" href="https://directloc.app/#rappel" rel="noreferrer">En discuter avec Émilien</a>
-<p>Émilien Valain · Les Herbiers</p>
+${contactBlock(data.author, esc)}
 <small>Diagnostic gratuit à partir de pages publiques. Aucun formulaire soumis, aucun paiement testé. Les conseils restent utilisables avec vos outils actuels.</small></footer>
 </main><script nonce="${esc(nonce)}">
 const el=id=>document.getElementById(id);
