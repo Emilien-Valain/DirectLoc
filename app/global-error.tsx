@@ -1,7 +1,7 @@
 "use client"; // Dernier recours : remplace le layout racine, donc <html> et <body> ici.
 
 import { useEffect } from "react";
-import { reportClientError } from "@/lib/client-error";
+import { reloadOnStaleChunk, reportClientError } from "@/lib/client-error";
 
 export default function GlobalError({
   error,
@@ -11,6 +11,7 @@ export default function GlobalError({
   unstable_retry: () => void;
 }) {
   useEffect(() => {
+    if (reloadOnStaleChunk(error)) return;
     reportClientError(error, "boundary");
   }, [error]);
 

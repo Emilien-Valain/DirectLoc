@@ -1,4 +1,4 @@
-import { isNoise, scrubPath } from "@/lib/error-scrub";
+import { isNoise, isStaleChunkError, scrubPath } from "@/lib/error-scrub";
 
 /**
  * Envoi des erreurs JavaScript du navigateur vers /api/client-error (même domaine que la page :
@@ -36,6 +36,24 @@ export function reportClientError(error: unknown, kind: ClientErrorKind, filenam
     }).catch(() => {});
   } catch {
     // Le rapport d'erreur ne doit jamais casser la page.
+  }
+}
+
+/**
+ * Chunk introuvable après un déploiement : recharge la page une fois (garde en sessionStorage,
+ * pas de boucle). Renvoie true si le rechargement est lancé ; sinon l'erreur doit être signalée.
+ */
+export function reloadOnStaleChunk(error: unknown): boolean {
+  try {
+    if (!isStaleChunkError(error)) return false;
+    const key = "directloc:chunk-reload";
+    const last = Number(sessionStorage.getItem(key) ?? 0);
+    if (Date.now() - last < 60_000) return false;
+    sessionStorage.setItem(key, String(Date.now()));
+    window.location.reload();
+    return true;
+  } catch {
+    return false;
   }
 }
 

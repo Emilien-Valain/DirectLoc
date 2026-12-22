@@ -6,6 +6,8 @@ import type { Instrumentation } from "next";
  */
 export const onRequestError: Instrumentation.onRequestError = async (err, request, context) => {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  const { isMalformedRequestError } = await import("@/lib/error-scrub");
+  if (isMalformedRequestError(err)) return;
   const { reportErrorNow } = await import("@/lib/error-reporting");
   const tenant = request.headers["x-tenant-id"];
   const digest = typeof err === "object" && err !== null && "digest" in err ? String(err.digest) : undefined;

@@ -366,6 +366,9 @@ export function icalErrorCategory(err: unknown): string {
   if (/vide suspect/.test(msg)) return "empty_suspect";
   if (/interne refusé|redirection/i.test(msg)) return "blocked_url";
   if (err instanceof TypeError) return "network";
+  // Erreurs système (DNS du garde SSRF, socket) : `code` posé par Node, pas un TypeError.
+  const code = err instanceof Error ? (err as NodeJS.ErrnoException).code : undefined;
+  if (code && /^(EAI_AGAIN|ENOTFOUND|ENODATA|ESERVFAIL|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH)$/.test(code)) return "network";
   return "other";
 }
 

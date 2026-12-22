@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { isNoise, MAX_MESSAGE, scrubError, scrubPath, scrubText } from "../../lib/error-scrub";
+import { isMalformedRequestError, isNoise, isStaleChunkError, MAX_MESSAGE, scrubError, scrubPath, scrubText } from "../../lib/error-scrub";
 
 /** Error tracking : rien de personnel ne part chez PostHog, et le bruit navigateur est écarté (lib/error-scrub). */
 
@@ -60,4 +60,28 @@ test("bruit écarté : « Script error. », ResizeObserver, extensions, scripts 
   expect(isNoise({ message: "x", filename: "https://appart-alma.fr/_next/static/chunks/a.js", origin })).toBe(false);
   expect(isNoise({ message: "x", filename: "<anonymous>", origin })).toBe(false);
   expect(isNoise({ message: "Cannot read properties of undefined" })).toBe(false);
+});
+
+test("bruit écarté : fetch coupé côté visiteur (Firefox, Chrome, Safari), pas les autres TypeError", () => {
+  expect(isNoise({ message: "NetworkError when attempting to fetch resource." })).toBe(true);
+  expect(isNoise({ message: "Failed to fetch" })).toBe(true);
+  expect(isNoise({ message: "Load failed" })).toBe(true);
+  expect(isNoise({ message: "Failed to fetch dynamically imported module: /x.js" })).toBe(false);
+  expect(isNoise({ message: "fetch is not a function" })).toBe(false);
+});
+
+test("requête malformée (scanner) : limite de corps et FormData illisible écartées, le reste gardé", () => {
+  expect(isMalformedRequestError(new Error("Body exceeded 1 MB limit.\nTo configure..."))).toBe(true);
+  expect(isMalformedRequestError(new TypeError("Failed to parse body as FormData."))).toBe(true);
+  expect(isMalformedRequestError(new Error("Cannot read properties of undefined"))).toBe(false);
+  expect(isMalformedRequestError("Body exceeded 1 MB limit")).toBe(false);
+  expect(isMalformedRequestError(null)).toBe(false);
+});
+
+test("chunk périmé après déploiement reconnu (Turbopack, webpack), pas les autres erreurs", () => {
+  expect(isStaleChunkError(Object.assign(new Error("x"), { name: "ChunkLoadError" }))).toBe(true);
+  expect(isStaleChunkError(new Error("Failed to load chunk /_next/static/chunks/3mz.js from module 964893"))).toBe(true);
+  expect(isStaleChunkError(new Error("Loading chunk 123 failed."))).toBe(true);
+  expect(isStaleChunkError(new Error("Cannot read properties of undefined"))).toBe(false);
+  expect(isStaleChunkError("ChunkLoadError")).toBe(false);
 });

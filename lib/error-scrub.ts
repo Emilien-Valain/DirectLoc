@@ -48,6 +48,8 @@ export function isNoise(e: { message?: string; filename?: string; origin?: strin
   const message = e.message ?? "";
   if (!message.trim() || /^Script error\.?$/i.test(message.trim())) return true;
   if (/ResizeObserver loop/i.test(message)) return true;
+  // Réseau coupé côté visiteur (fetch rejeté) : Firefox, Chrome, Safari. Pas un bug de l'app.
+  if (/^(NetworkError when attempting to fetch resource\.?|Failed to fetch|Load failed)$/i.test(message.trim())) return true;
   if (e.filename && e.origin) {
     if (/^(chrome|moz|safari(-web)?)-extension:\/\//i.test(e.filename)) return true;
     try {
@@ -57,6 +59,22 @@ export function isNoise(e: { message?: string; filename?: string; origin?: strin
     }
   }
   return false;
+}
+
+/**
+ * Requête malformée rejetée par Next avant notre code (scanners qui postent une fausse server action
+ * sur /wp-config.php, /RSC/x.txt…) : faute du client, pas un bug. Les vrais envois de fichiers passent
+ * par des routes /api, pas par des server actions limitées à 1 Mo.
+ */
+export function isMalformedRequestError(err: unknown): boolean {
+  const message = err instanceof Error ? err.message : "";
+  return /^Body exceeded .* limit/.test(message) || /^Failed to parse body as FormData/.test(message);
+}
+
+/** Chunk JS introuvable : l'onglet a été ouvert avant un déploiement. */
+export function isStaleChunkError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  return err.name === "ChunkLoadError" || /Failed to load chunk|Loading chunk \S+ failed/i.test(err.message);
 }
 
 export const ERROR_SURFACES = ["tenant_site", "vitrine", "admin"] as const;

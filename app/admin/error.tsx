@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
-import { reportClientError } from "@/lib/client-error";
+import { reloadOnStaleChunk, reportClientError } from "@/lib/client-error";
 import { Card } from "@/components/admin/ui";
 
 // Rendu dans le layout admin : la navigation reste disponible pour repartir.
@@ -15,6 +15,7 @@ export default function AdminError({
 }) {
   useEffect(() => {
     console.error(error);
+    if (reloadOnStaleChunk(error)) return;
     reportClientError(error, "boundary");
   }, [error]);
 

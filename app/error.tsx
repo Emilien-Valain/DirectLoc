@@ -1,7 +1,7 @@
 "use client"; // Les error boundaries sont des composants client
 
 import { useEffect, useState } from "react";
-import { reportClientError } from "@/lib/client-error";
+import { reloadOnStaleChunk, reportClientError } from "@/lib/client-error";
 import "./error.css";
 
 type Contact = { name: string; phone: string | null; email: string | null };
@@ -21,6 +21,7 @@ export default function SiteError({
 
   useEffect(() => {
     console.error(error);
+    if (reloadOnStaleChunk(error)) return;
     reportClientError(error, "boundary");
   }, [error]);
 
