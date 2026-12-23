@@ -6,7 +6,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { userTenants } from "@/db/schema";
 import Sidebar from "@/components/admin/Sidebar";
-import { isDemoTenant } from "@/lib/demo";
+import { isDemoTenant, isPreviewSlug } from "@/lib/demo";
 import Analytics from "@/components/Analytics";
 
 // Un onglet par page qui dit où l'on est (« Réservations · DirectLoc »), plus jamais « DirectLoc » partout.
@@ -36,6 +36,7 @@ export default async function AdminLayout({
 
   const currentTenant = memberships.find((m) => m.tenantId === tenantId)?.tenant;
   const demo = tenantId ? await isDemoTenant(tenantId) : false;
+  const preview = !!currentTenant && isPreviewSlug(currentTenant.slug);
   const isDev = process.env.NODE_ENV === "development";
   const port = isDev ? `:${process.env.PORT ?? "3000"}` : "";
 
@@ -60,9 +61,9 @@ export default async function AdminLayout({
       >
         Aller au contenu
       </a>
-      <Analytics apiKey={process.env.POSTHOG_KEY} surface="admin" tenantId={tenantId} userId={session.user.id} />
+      {!preview && <Analytics apiKey={process.env.POSTHOG_KEY} surface="admin" tenantId={tenantId} userId={session.user.id} />}
       <Sidebar
-        userEmail={session.user.email}
+        userEmail={preview ? "Compte de démonstration" : session.user.email}
         userName={session.user.name ?? undefined}
         currentTenantName={currentTenant?.name ?? ""}
         initialCollapsed={(await cookies()).get("admin-sidebar-collapsed")?.value === "1"}
@@ -75,7 +76,11 @@ export default async function AdminLayout({
             className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-[12.5px] font-semibold"
             style={{ background: "var(--admin-primary-light)", color: "var(--admin-primary)", borderBottom: "1px solid var(--admin-border)" }}
           >
-            <span>Démo — données remises à zéro chaque nuit</span>
+            <span>
+              {preview
+                ? "Démonstration DirectLoc : réservations d'exemple. Modifiez ce que vous voulez, aucun email ni paiement réel ne part."
+                : "Démo — données remises à zéro chaque nuit"}
+            </span>
             <a href="/" target="_blank" rel="noopener" className="underline underline-offset-2">
               Voir le site de réservation
             </a>

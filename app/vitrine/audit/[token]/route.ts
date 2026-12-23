@@ -1,5 +1,6 @@
 import { contactBlock, renderAudit } from "@/lib/audit-view";
-import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
+import { digest, publisherAllowed as allowed } from "@/lib/publish-key";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
@@ -36,11 +37,6 @@ const fields = z.object({
 type Context = { params: Promise<{ token: string }> };
 const headers = { "Cache-Control": "private, no-store", "X-Robots-Tag": "noindex, nofollow, noarchive", "Referrer-Policy": "no-referrer" };
 const missing = () => new Response("Ce lien est indisponible ou a expiré.", { status: 404, headers });
-const digest = (s: string) => createHash("sha256").update(s).digest();
-function allowed(request: Request) {
-  const key = process.env.AUDIT_PUBLISH_KEY;
-  return !!key && key.length >= 32 && timingSafeEqual(digest(request.headers.get("authorization") ?? ""), digest("Bearer " + key));
-}
 async function filename(ctx: Context) {
   const { token } = await ctx.params;
   return /^[a-f0-9]{48}$/.test(token) ? path.join(folder, digest(token).toString("hex") + ".json") : null;

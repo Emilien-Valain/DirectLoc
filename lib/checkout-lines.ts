@@ -6,7 +6,7 @@ import { bookings, dossiers, payments, tenants } from "@/db/schema";
 import { CHECKOUT_TTL_MINUTES } from "@/lib/checkout-window";
 import { amountBucket, browserDistinctId, captureServer } from "@/lib/analytics";
 import { getStripe } from "@/lib/stripe";
-import { isDemoTenant } from "@/lib/demo";
+import { isDemoTenant, isPreviewSlug } from "@/lib/demo";
 import type { StayLine } from "@/lib/extras";
 import { reportError } from "@/lib/error-reporting";
 
@@ -65,6 +65,14 @@ export const ONLINE_PAYMENT_NOT_ENABLED =
 export const ONLINE_PAYMENT_UNAVAILABLE =
   "Le paiement en ligne est momentanément indisponible. Votre réservation n'a pas été enregistrée : réessayez dans quelques minutes.";
 
+/** Retire un Dossier tout juste créé et ses réservations. */
+function dropDossier(dossierId: string) {
+  return db.transaction(async (tx) => {
+    await tx.delete(bookings).where(eq(bookings.dossierId, dossierId));
+    await tx.delete(dossiers).where(eq(dossiers.id, dossierId));
+  });
+}
+
 /**
  * Ouvre la session Checkout d'un Dossier (Stripe Connect en direct charge : sur le compte du
  * tenant, qui encaisse 100 % ; démo : mode test sur le compte plateforme). Un tenant non démo
@@ -80,11 +88,7 @@ export async function openCheckoutOrRollback(
   stripeAccountId: string | null | undefined,
   params: Stripe.Checkout.SessionCreateParams,
 ): Promise<{ session: Stripe.Checkout.Session; account: string | null; error?: undefined } | { session?: undefined; error: string }> {
-  const rollback = () =>
-    db.transaction(async (tx) => {
-      await tx.delete(bookings).where(eq(bookings.dossierId, dossierId));
-      await tx.delete(dossiers).where(eq(dossiers.id, dossierId));
-    });
+  const rollback = () => dropDossier(dossierId);
   let demo = false;
   try {
     demo = await isDemoTenant(tenantId);
@@ -138,12 +142,17 @@ export async function startDossierCheckout(opts: {
 }): Promise<{ url: string } | { error: string }> {
   const { tenantId, dossierId, total } = opts;
   const [tenant] = await db
-    .select({ name: tenants.name, stripeAccountId: tenants.stripeAccountId })
+    .select({ name: tenants.name, slug: tenants.slug, stripeAccountId: tenants.stripeAccountId })
     .from(tenants)
     .where(eq(tenants.id, tenantId))
     .limit(1);
 
   const origin = await requestOrigin();
+  // Démo de prospect : le parcours s'arrête avant le paiement et rien n'est gardé de la saisie.
+  if (tenant && isPreviewSlug(tenant.slug)) {
+    await dropDossier(dossierId);
+    return { url: `${origin}/reserver/fin-demo` };
+  }
   // Relayé par Stripe jusqu'au webhook pour rattacher booking_paid au même visiteur.
   const distinctId = await browserDistinctId();
   // Dates domaine = UTC minuit (ADR-0005).

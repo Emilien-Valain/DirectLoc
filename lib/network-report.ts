@@ -10,7 +10,7 @@ import { networkReports, tenants } from "@/db/schema";
 import { networkCounts } from "@/lib/network";
 import { sendNetworkMonthlyReport } from "@/lib/email";
 import { tenantAdminEmails } from "@/lib/refund-sync";
-import { DEMO_TENANT_SLUG } from "@/lib/demo";
+import { isDemoSlug } from "@/lib/demo";
 import { startOfMonth } from "@/lib/date-windows";
 import { reportError } from "@/lib/error-reporting";
 
@@ -29,7 +29,7 @@ export async function sendMonthlyNetworkReports(now: Date = new Date()) {
   const out = { month, reported: 0, skipped: 0, errors: 0 };
   const all = await db.select({ id: tenants.id, slug: tenants.slug, name: tenants.name, domain: tenants.domain }).from(tenants);
   for (const t of all) {
-    if (DEMO_TENANT_SLUG && t.slug === DEMO_TENANT_SLUG) continue;
+    if (isDemoSlug(t.slug)) continue;
     try {
       const c = await networkCounts(t.id, from, to);
       if (c.sent + c.received === 0) {

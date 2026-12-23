@@ -2,7 +2,8 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
+import { PREVIEW_COOKIE, PREVIEW_SLUG_PREFIX, PREVIEW_TOKEN } from "@/lib/demo";
 import { apexHost } from "@/lib/tenant-host";
 import { tenants, userTenants } from "@/db/schema";
 import { checkRateLimit, clientRateKey, type RateLimitRule } from "@/lib/rate-limit";
@@ -15,6 +16,8 @@ const RATE_RULES: Record<string, RateLimitRule> = {
   api: { name: "api-public", limit: 60, windowSec: 60 },
   // /essayer crée une session en base à chaque visite.
   essayer: { name: "essayer", limit: 20, windowSec: 60 },
+  // /p/<jeton> : ouverture d'une démo de prospect.
+  apercu: { name: "apercu", limit: 30, windowSec: 60 },
   // /voisin/<slug> écrit un Renvoi en base à chaque clic.
   voisin: { name: "voisin", limit: 20, windowSec: 60 },
   // /reserver/chambres : ~3 requêtes SQL par chambre ; généreux pour un humain qui change de dates.
@@ -105,6 +108,34 @@ function demoOrigin(request: NextRequest, hostHeader: string): string | null {
   return domain ? `https://${domain}` : null;
 }
 
+// Démos de prospects : un seul domaine pour toutes, le jeton du lien désigne la démo.
+const PREVIEW_HEADERS = {
+  "X-Robots-Tag": "noindex, nofollow, noarchive",
+  "Referrer-Policy": "same-origin",
+  "Cache-Control": "private, no-store",
+};
+
+function previewGone() {
+  return new NextResponse(
+    '<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Démonstration indisponible</title>' +
+      '<body style="font:18px/1.6 Georgia,serif;max-width:34em;margin:15vh auto;padding:0 24px;color:#1c3a2c"><h1>Cette démonstration n’est pas disponible</h1>' +
+      "<p>Elle a expiré ou a été supprimée. Si vous avez reçu un lien par email, ouvrez-le à nouveau depuis le message.</p>" +
+      '<p><a style="color:inherit" href="https://directloc.app">Découvrir DirectLoc</a></p></body></html>',
+    { status: 404, headers: { ...PREVIEW_HEADERS, "Content-Type": "text/html; charset=utf-8" } },
+  );
+}
+
+/** Pas de cache : une démo supprimée disparaît tout de suite. */
+async function resolvePreview(token: string | undefined) {
+  if (!token || !PREVIEW_TOKEN.test(token)) return null;
+  const [row] = await db
+    .select()
+    .from(tenants)
+    .where(and(eq(tenants.slug, PREVIEW_SLUG_PREFIX + token), gt(tenants.demoExpiresAt, new Date())))
+    .limit(1);
+  return row ?? null;
+}
+
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
@@ -123,6 +154,8 @@ export async function proxy(request: NextRequest) {
     rateRule = RATE_RULES.api;
   } else if (pathname === "/essayer") {
     rateRule = RATE_RULES.essayer;
+  } else if (pathname.startsWith("/p/")) {
+    rateRule = RATE_RULES.apercu;
   } else if (pathname.startsWith("/voisin/")) {
     rateRule = RATE_RULES.voisin;
   } else if (pathname === "/reserver/chambres") {
@@ -195,9 +228,25 @@ export async function proxy(request: NextRequest) {
     return new NextResponse("Not Found", { status: 404 });
   }
 
-  const tenant = await resolveTenant(host);
+  const isPreview = !!process.env.PREVIEW_HOST && host === process.env.PREVIEW_HOST;
+  // Derrière Traefik, la requête interne est en http : le protocole public vient de l'en-tête.
+  const previewOrigin = `${request.headers.get("x-forwarded-proto")?.split(",")[0] ?? request.nextUrl.protocol.replace(":", "")}://${hostHeader}`;
+  if (isPreview && pathname.startsWith("/p/")) {
+    const token = pathname.slice(3);
+    if (!(await resolvePreview(token))) return previewGone();
+    const res = new NextResponse(null, { status: 302, headers: { ...PREVIEW_HEADERS, Location: `${previewOrigin}/` } });
+    res.cookies.set(PREVIEW_COOKIE, token, {
+      httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 60 * 86400,
+    });
+    return res;
+  }
+
+  const tenant = isPreview
+    ? await resolvePreview(request.cookies.get(PREVIEW_COOKIE)?.value)
+    : await resolveTenant(host);
 
   if (!tenant) {
+    if (isPreview) return previewGone();
     return new NextResponse("Not Found", { status: 404 });
   }
 
@@ -209,6 +258,7 @@ export async function proxy(request: NextRequest) {
 
     if (!session) {
       if (isApiRoute) return new NextResponse("Unauthorized", { status: 401 });
+      if (isPreview) return NextResponse.redirect(`${previewOrigin}/essayer`);
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("redirect", pathname);
       return NextResponse.redirect(loginUrl);
@@ -223,6 +273,8 @@ export async function proxy(request: NextRequest) {
     });
     if (!membership) {
       if (isApiRoute) return new NextResponse("Forbidden", { status: 403 });
+      // Session restée sur une autre démo : on ouvre celle-ci.
+      if (isPreview) return NextResponse.redirect(`${previewOrigin}/essayer`);
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("redirect", pathname);
       return NextResponse.redirect(loginUrl);
@@ -237,6 +289,7 @@ export async function proxy(request: NextRequest) {
     request: {
       headers: requestHeaders,
     },
+    ...(isPreview ? { headers: PREVIEW_HEADERS } : {}),
   });
 }
 

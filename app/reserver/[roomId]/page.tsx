@@ -10,7 +10,7 @@ import { getRoomByIdPublic, getRoomsPublic } from "@/lib/queries/public";
 import { getExtrasByTenant } from "@/lib/queries/extras";
 import { getFeesByTenant } from "@/lib/queries/fees";
 import { matchesRoom } from "@/lib/extras";
-import { isDemoTenant } from "@/lib/demo";
+import { isDemoTenant, isPreviewSlug } from "@/lib/demo";
 import { paymentTerms } from "@/lib/legal-documents";
 
 // Tunnel de réservation : rien à indexer.
@@ -70,7 +70,7 @@ export default async function ReserverPage({
             checkOutTime: config.checkOutTime,
             terms: paymentTerms(tenant),
           }}
-          demo={demo}
+          demo={demo && !isPreviewSlug(tenant.slug)}
         />
       </div>
     </PublicLayout>

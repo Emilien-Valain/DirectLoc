@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resetDemoTenant } from "@/lib/demo-seed";
+import { purgeExpiredPreviews } from "@/lib/preview";
 import { reportError } from "@/lib/error-reporting";
 
 /**
  * GET /api/cron/demo-reset
  *
- * Remet l'hôtel démo (DEMO_TENANT_SLUG) dans son état de référence.
+ * Supprime les démos de prospects expirées, puis remet l'hôtel démo (DEMO_TENANT_SLUG) dans son état de référence.
  * Protégé par CRON_SECRET, comme /api/cron/ical-sync.
  *
  * Usage Coolify : cron nocturne
@@ -25,7 +26,9 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    return NextResponse.json(await resetDemoTenant());
+    // D'abord : une remise à zéro en échec ne doit pas prolonger la conservation des démos.
+    const previews = await purgeExpiredPreviews();
+    return NextResponse.json({ ...(await resetDemoTenant()), previews });
   } catch (err) {
     console.error("[demo-reset cron] Erreur:", err);
     reportError(err, "cron.demo_reset");

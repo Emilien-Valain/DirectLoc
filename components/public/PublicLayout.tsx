@@ -9,7 +9,8 @@ import { GuideHeader } from "@/components/public/templates/Guide";
 import { DefilantFooterTicker, DefilantHeader } from "@/components/public/templates/Defilant";
 import { PostaleHeader } from "@/components/public/templates/Postale";
 import Analytics from "@/components/Analytics";
-import { isDemoSlug } from "@/lib/demo";
+import { isDemoSlug, isPreviewSlug } from "@/lib/demo";
+import PreviewBanner from "@/components/public/PreviewBanner";
 import { LEGAL_DOC_KINDS, LEGAL_PAGES } from "@/lib/legal-documents";
 import { initials } from "@/lib/place";
 import { PUY_DU_FOU_PATH, stayCopy } from "@/lib/stay-copy";
@@ -80,6 +81,7 @@ function SiteShell({
 }) {
   const world = siteTemplate(config);
   const showLocation = hasLocation(config);
+  const preview = isPreviewSlug(tenant.slug);
   // Appart Alma : page « Dormir près du Puy du Fou » dans le menu et le pied de page.
   const guide = stayCopy(tenant, []).alma ? { href: PUY_DU_FOU_PATH, label: "Puy du Fou" } : undefined;
   const vars = {
@@ -89,7 +91,8 @@ function SiteShell({
 
   return (
     <div className="site" data-tpl={world.tpl} style={vars}>
-      {demo && (
+      {preview && <PreviewBanner tenant={tenant} />}
+      {demo && !preview && (
         <p className="s-demo" data-testid="demo-banner">
           Site de démonstration · {/* <a> : pas de prefetch, chaque clic ouvre une session */}
           <a href="/essayer">Voir l&apos;admin</a>
@@ -169,7 +172,8 @@ function SiteShell({
           </a>
         </p>
       </footer>
-      <Analytics apiKey={process.env.POSTHOG_KEY} surface="tenant_site" tenantId={tenant.id} />
+      {/* Démo de prospect : ni mesure d'audience ni bandeau de consentement. */}
+      {!preview && <Analytics apiKey={process.env.POSTHOG_KEY} surface="tenant_site" tenantId={tenant.id} />}
     </div>
   );
 }

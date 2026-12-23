@@ -2,7 +2,7 @@ import { createSign } from "node:crypto";
 import { eq, isNotNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { tenants } from "@/db/schema";
-import { DEMO_TENANT_SLUG } from "@/lib/demo";
+import { isDemoSlug } from "@/lib/demo";
 import { mergeTenantConfig } from "@/lib/tenant-config";
 import type { TenantConfig } from "@/lib/tenant-context";
 
@@ -77,7 +77,7 @@ export async function registerSearchConsoleSites(): Promise<Record<string, strin
   const results: Record<string, string> = {};
   for (const t of list) {
     const config = (t.config ?? {}) as TenantConfig;
-    if (t.slug === DEMO_TENANT_SLUG) continue;
+    if (isDemoSlug(t.slug)) continue;
     const site = `https://${t.domain}/`;
     const save = (patch: Partial<TenantConfig>) =>
       db.update(tenants).set({ config: mergeTenantConfig(patch) }).where(eq(tenants.id, t.id));

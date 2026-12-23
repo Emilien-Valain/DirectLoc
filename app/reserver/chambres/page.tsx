@@ -9,7 +9,7 @@ import { paymentTerms } from "@/lib/legal-documents";
 import { getRoomsPublic } from "@/lib/queries/public";
 import { getExtrasByTenant } from "@/lib/queries/extras";
 import { getFeesByTenant } from "@/lib/queries/fees";
-import { isDemoTenant } from "@/lib/demo";
+import { isDemoTenant, isPreviewSlug } from "@/lib/demo";
 import { nightsBetween, parisToday } from "@/lib/date-windows";
 import { isStayTooLong, MAX_PARTY } from "@/lib/validation";
 import { loadRoomCandidates } from "@/lib/room-combination-candidates";
@@ -141,7 +141,7 @@ export default async function ReserverChambresPage({ searchParams }: { searchPar
           checkOutTime: config.checkOutTime,
           terms: paymentTerms(tenant),
         }}
-        demo={demo}
+        demo={demo && !isPreviewSlug(tenant.slug)}
         unit={unit}
         via={typeof sp.via === "string" ? sp.via.slice(0, 63) : ""}
         share={typeof sp.share === "string" ? sp.share.slice(0, 80) : ""}

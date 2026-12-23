@@ -11,7 +11,7 @@ import { and, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { bookings, dossiers, referrals, tenants } from "@/db/schema";
 import { isUuid } from "@/lib/validation";
-import { DEMO_TENANT_SLUG } from "@/lib/demo";
+import { isDemoSlug } from "@/lib/demo";
 import { loadRoomCandidates } from "@/lib/room-combination-candidates";
 import { suggestCombination } from "@/lib/room-combination";
 import { gpsOf, isNetworkMember, planShare, selectNearbyTenants, type NetworkTenantRow, type SharePlan } from "@/lib/network-geo";
@@ -52,7 +52,7 @@ const toRow = (t: { id: string; slug: string; name: string; domain: string | nul
 const COLUMNS = { id: tenants.id, slug: tenants.slug, name: tenants.name, domain: tenants.domain, config: tenants.config };
 
 /** L'hôtel de démonstration n'est jamais dans le réseau : ni Voisin, ni origine. */
-const notDemo = (t: { slug: string }) => !DEMO_TENANT_SLUG || t.slug !== DEMO_TENANT_SLUG;
+const notDemo = (t: { slug: string }) => !isDemoSlug(t.slug);
 
 /** Voisins possibles (sans dry run) de l'hôtel `originTenantId` ; vide si origine inconnue, démo ou hors réseau. */
 async function nearbyOf(originTenantId: string) {

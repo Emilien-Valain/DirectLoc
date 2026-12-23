@@ -60,6 +60,8 @@ export const tenants = pgTable(
     invoicingEnabled: boolean("invoicing_enabled").notNull().default(true),
     // Taux de TVA (%) de l'hébergement ; sert aux factures des assujettis (et à la taxe de séjour en %).
     accommodationVatRate: decimal("accommodation_vat_rate", { precision: 5, scale: 2 }).notNull().default("10"),
+    // Démo de prospect (lib/preview.ts, slug `apercu-…`) : supprimée après cette date. NULL = vrai hôtel.
+    demoExpiresAt: timestamp("demo_expires_at"),
     createdAt: timestamp("created_at").defaultNow(),
   },
   (table) => [index("tenants_domain_idx").on(table.domain)],

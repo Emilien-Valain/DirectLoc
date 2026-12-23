@@ -80,6 +80,8 @@ export default defineConfig({
       MARKETING_HOST: "directloc.localhost",
       // Hôtel démo public : http://demo-tenant.localhost:3001 (seedé par global-setup)
       DEMO_TENANT_SLUG: "demo-tenant",
+      // Démos de prospects : http://apercu.localhost:3001/p/<jeton>
+      PREVIEW_HOST: "apercu.localhost",
       // Vide (et non absent) : next dev ne reprend pas la vraie clé de .env.local, sinon chaque
       // run E2E envoie ses réservations de test dans le projet PostHog de prod.
       POSTHOG_KEY: "",

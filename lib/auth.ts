@@ -5,10 +5,11 @@ import { db } from "@/lib/db";
 import * as schema from "@/db/schema";
 import { sendPasswordResetEmail } from "@/lib/email";
 import { prodTrustedOrigins } from "@/lib/trusted-origins";
+import { z } from "zod";
 import { APIError, createAuthEndpoint, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import type { BetterAuthPlugin } from "better-auth";
-import { demoUserEmail, isDemoForbiddenAuthPath } from "@/lib/demo";
+import { isDemoForbiddenAuthPath, isDemoUserEmail } from "@/lib/demo";
 
 const DEMO_SESSION_SEC = 2 * 3600;
 
@@ -19,9 +20,11 @@ const demoSession = {
   endpoints: {
     demoSignIn: createAuthEndpoint(
       "/demo/sign-in",
-      { method: "POST", metadata: { SERVER_ONLY: true } },
+      { method: "POST", body: z.object({ email: z.string() }), metadata: { SERVER_ONLY: true } },
       async (ctx) => {
-        const found = await ctx.context.internalAdapter.findUserByEmail(demoUserEmail());
+        // Jamais un vrai compte, même si un appelant se trompe d'adresse.
+        if (!isDemoUserEmail(ctx.body.email)) throw new APIError("NOT_FOUND");
+        const found = await ctx.context.internalAdapter.findUserByEmail(ctx.body.email);
         if (!found) throw new APIError("NOT_FOUND");
         // dontRememberMe : Better Auth ne prolonge jamais la session (2 h fixes, puis /essayer à nouveau).
         const session = await ctx.context.internalAdapter.createSession(
@@ -43,7 +46,7 @@ const demoSession = {
         matcher: (ctx) => isDemoForbiddenAuthPath(ctx.path),
         handler: createAuthMiddleware(async (ctx) => {
           const session = await getSessionFromCtx(ctx);
-          if (session?.user.email === demoUserEmail()) {
+          if (isDemoUserEmail(session?.user.email)) {
             throw new APIError("FORBIDDEN", { message: "Indisponible sur le compte de démonstration" });
           }
         }),
@@ -139,7 +142,7 @@ export const auth = betterAuth({
         .from(schema.tenants)
         .where(isNotNull(schema.tenants.domain));
       return prodTrustedOrigins(
-        rows.map((r) => r.domain),
+        [...rows.map((r) => r.domain), process.env.PREVIEW_HOST ?? null],
         process.env.BETTER_AUTH_URL ?? "http://localhost:3000",
       );
     },

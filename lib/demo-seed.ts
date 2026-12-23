@@ -144,6 +144,25 @@ const BOOKINGS: [number, number, number, Status, "direct" | "manual", string][] 
   [3, 18, 22, "confirmed", "direct", "Famille Vincent"],
 ];
 
+/** Efface les données d'un hôtel de démonstration, dans l'ordre imposé par les FK. Garde le tenant. */
+export async function wipeTenantData(tx: Pick<typeof db, "delete">, t: string) {
+  // Factures démo (SPÉCIMEN, sans valeur légale) : effacées avec leur séquence à part.
+  await tx.delete(invoices).where(eq(invoices.tenantId, t));
+  await tx.delete(invoiceCounters).where(eq(invoiceCounters.tenantId, t));
+  await tx.delete(payments).where(eq(payments.tenantId, t));
+  await tx.delete(icalBlocks).where(eq(icalBlocks.tenantId, t));
+  await tx.delete(icalSources).where(eq(icalSources.tenantId, t));
+  await tx.delete(manualBlocks).where(eq(manualBlocks.tenantId, t));
+  await tx.delete(bookingRules).where(eq(bookingRules.tenantId, t));
+  await tx.delete(pricingRules).where(eq(pricingRules.tenantId, t));
+  await tx.delete(extras).where(eq(extras.tenantId, t));
+  await tx.delete(fees).where(eq(fees.tenantId, t));
+  await tx.delete(bookings).where(eq(bookings.tenantId, t));
+  await tx.delete(dossiers).where(eq(dossiers.tenantId, t));
+  await tx.delete(rooms).where(eq(rooms.tenantId, t));
+  await tx.delete(properties).where(eq(properties.tenantId, t));
+}
+
 /**
  * Remet l'hôtel démo (DEMO_TENANT_SLUG) dans son état de référence : crée le tenant et le
  * compte démo s'ils manquent, efface toutes ses données puis réinsère un jeu crédible.
@@ -187,21 +206,7 @@ export async function resetDemoTenant() {
     await tx.delete(userTenants).where(and(eq(userTenants.tenantId, t), ne(userTenants.userId, userId)));
 
     // ── Effacement (ordre imposé par les FK ; booking_lines part en cascade) ──
-    // Factures démo (SPÉCIMEN, sans valeur légale) : effacées avec leur séquence à part.
-    await tx.delete(invoices).where(eq(invoices.tenantId, t));
-    await tx.delete(invoiceCounters).where(eq(invoiceCounters.tenantId, t));
-    await tx.delete(payments).where(eq(payments.tenantId, t));
-    await tx.delete(icalBlocks).where(eq(icalBlocks.tenantId, t));
-    await tx.delete(icalSources).where(eq(icalSources.tenantId, t));
-    await tx.delete(manualBlocks).where(eq(manualBlocks.tenantId, t));
-    await tx.delete(bookingRules).where(eq(bookingRules.tenantId, t));
-    await tx.delete(pricingRules).where(eq(pricingRules.tenantId, t));
-    await tx.delete(extras).where(eq(extras.tenantId, t));
-    await tx.delete(fees).where(eq(fees.tenantId, t));
-    await tx.delete(bookings).where(eq(bookings.tenantId, t));
-    await tx.delete(dossiers).where(eq(dossiers.tenantId, t));
-    await tx.delete(rooms).where(eq(rooms.tenantId, t));
-    await tx.delete(properties).where(eq(properties.tenantId, t));
+    await wipeTenantData(tx, t);
 
     // ── Jeu de démo ──
     const now = new Date();
