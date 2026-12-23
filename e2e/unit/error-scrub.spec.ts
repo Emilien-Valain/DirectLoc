@@ -73,6 +73,9 @@ test("bruit écarté : fetch coupé côté visiteur (Firefox, Chrome, Safari), p
 test("requête malformée (scanner) : limite de corps et FormData illisible écartées, le reste gardé", () => {
   expect(isMalformedRequestError(new Error("Body exceeded 1 MB limit.\nTo configure..."))).toBe(true);
   expect(isMalformedRequestError(new TypeError("Failed to parse body as FormData."))).toBe(true);
+  expect(isMalformedRequestError(new Error("The router state header was sent but could not be parsed."))).toBe(true);
+  expect(isMalformedRequestError(new Error("Invariant: Expected RSC response, got text/plain. This is a bug in Next.js."))).toBe(true);
+  expect(isMalformedRequestError(new Error("Invariant: something else"))).toBe(false);
   expect(isMalformedRequestError(new Error("Cannot read properties of undefined"))).toBe(false);
   expect(isMalformedRequestError("Body exceeded 1 MB limit")).toBe(false);
   expect(isMalformedRequestError(null)).toBe(false);

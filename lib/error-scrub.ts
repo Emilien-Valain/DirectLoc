@@ -65,10 +65,17 @@ export function isNoise(e: { message?: string; filename?: string; origin?: strin
  * Requête malformée rejetée par Next avant notre code (scanners qui postent une fausse server action
  * sur /wp-config.php, /RSC/x.txt…) : faute du client, pas un bug. Les vrais envois de fichiers passent
  * par des routes /api, pas par des server actions limitées à 1 Mo.
+ * Idem pour les en-têtes RSC forgés (POST sur /, /api, /api/trpc… avec un `Next-Router-State-Tree`
+ * illisible ou un `RSC: 1` sur une route qui répond du texte) : Next les rejette lui-même.
  */
 export function isMalformedRequestError(err: unknown): boolean {
   const message = err instanceof Error ? err.message : "";
-  return /^Body exceeded .* limit/.test(message) || /^Failed to parse body as FormData/.test(message);
+  return (
+    /^Body exceeded .* limit/.test(message) ||
+    /^Failed to parse body as FormData/.test(message) ||
+    /^The router state header was sent but could not be parsed/.test(message) ||
+    /^Invariant: Expected RSC response, got text\/plain/.test(message)
+  );
 }
 
 /** Chunk JS introuvable : l'onglet a été ouvert avant un déploiement. */
